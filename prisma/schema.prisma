@@ -1,0 +1,260 @@
+// Modelo de dados do SimpleFisio.
+// Do paciente guardamos APENAS nome e telefone (RNF01). Não adicione campos pessoais aqui.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  PROFISSIONAL
+}
+
+enum AppointmentStatus {
+  AGENDADA
+  CONFIRMADA
+  REALIZADA
+  FALTOU
+  CANCELADA
+}
+
+enum PatientResponse {
+  VAI
+  NAO_VAI
+}
+
+enum SessionKind {
+  PATIENT
+  STAFF
+}
+
+enum ReminderKind {
+  LEMBRETE
+  CRIADA
+  REMARCADA
+  CANCELADA
+  SERIE_CRIADA
+  SERIE_CANCELADA
+}
+
+enum ReminderStatus {
+  PENDENTE
+  ENVIANDO
+  ENVIADO
+  SEM_DESTINO
+  FALHOU
+  IGNORADO
+}
+
+/// Equipe da clínica (admin e profissionais).
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  /// Como o paciente lê o nome: "a fisioterapeuta Ana".
+  displayName      String
+  email            String   @unique
+  passwordHash     String
+  role             Role
+  active           Boolean  @default(true)
+  twoFactorEnabled Boolean  @default(false)
+  totpSecretEnc    String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  sessions            Session[]
+  appointments        Appointment[]       @relation("ProfessionalAppointments")
+  createdAppointments Appointment[]       @relation("CreatedAppointments")
+  createdSeries       AppointmentSeries[]
+  auditLogs           AuditLog[]
+}
+
+model Patient {
+  id           String    @id @default(cuid())
+  /// Nulo depois de anonimizar.
+  name         String?
+  /// E.164. Não é único: um casal pode usar o mesmo celular. Nulo depois de anonimizar.
+  phone        String?
+  active       Boolean   @default(true)
+  anonymizedAt DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  sessions          Session[]
+  appointments      Appointment[]
+  pushSubscriptions PushSubscription[]
+  reminders         Reminder[]
+
+  @@index([phone])
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  appointments Appointment[]
+}
+
+/// Guarda só a regra da recorrência; cada consulta da série é uma linha normal em Appointment.
+model AppointmentSeries {
+  id          String   @id @default(cuid())
+  /// 0 = domingo … 6 = sábado.
+  weekdays    Int[]
+  /// Hora local (HH:mm) em America/Sao_Paulo.
+  startTime   String
+  weeks       Int
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  createdBy    User          @relation(fields: [createdById], references: [id])
+  appointments Appointment[]
+  reminders    Reminder[]
+}
+
+/// Conflitos de profissional e de sala são bloqueados por restrições de exclusão
+/// criadas em SQL (ver a migration "exclusao_conflitos").
+model Appointment {
+  id              String            @id @default(cuid())
+  patientId       String
+  professionalId  String
+  roomId          String?
+  startsAt        DateTime          @db.Timestamptz(3)
+  endsAt          DateTime          @db.Timestamptz(3)
+  status          AppointmentStatus @default(AGENDADA)
+  patientResponse PatientResponse?
+  respondedAt     DateTime?         @db.Timestamptz(3)
+  seriesId        String?
+  createdById     String
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  professional User               @relation("ProfessionalAppointments", fields: [professionalId], references: [id])
+  room         Room?              @relation(fields: [roomId], references: [id])
+  series       AppointmentSeries? @relation(fields: [seriesId], references: [id])
+  createdBy    User               @relation("CreatedAppointments", fields: [createdById], references: [id])
+  reminders    Reminder[]
+
+  @@index([patientId, startsAt])
+  @@index([professionalId, startsAt])
+  @@index([startsAt])
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  phone      String
+  /// HMAC-SHA256 do código; o código em si nunca é gravado.
+  codeHash   String
+  expiresAt  DateTime  @db.Timestamptz(3)
+  attempts   Int       @default(0)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([phone, createdAt])
+}
+
+model Session {
+  id            String      @id @default(cuid())
+  /// SHA-256 do token; o token só existe no cookie do aparelho.
+  tokenHash     String      @unique
+  kind          SessionKind
+  /// Telefone confirmado por OTP (sessões de paciente). Limita a troca de pessoa.
+  verifiedPhone String?
+  patientId     String?
+  userId        String?
+  expiresAt     DateTime    @db.Timestamptz(3)
+  lastSeenAt    DateTime    @default(now()) @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+
+  patient Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  patientId String
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, endpoint])
+}
+
+/// Fila de envio e, ao mesmo tempo, log dos lembretes. `dedupeKey` garante a idempotência.
+model Reminder {
+  id            String         @id @default(cuid())
+  kind          ReminderKind
+  dedupeKey     String         @unique
+  patientId     String
+  appointmentId String?
+  seriesId      String?
+  /// Texto extra para mensagens de série ("toda terça e quinta às 14h, de … a …").
+  summary       String?
+  channel       String?
+  status        ReminderStatus @default(PENDENTE)
+  scheduledFor  DateTime       @db.Timestamptz(3)
+  claimedAt     DateTime?      @db.Timestamptz(3)
+  sentAt        DateTime?      @db.Timestamptz(3)
+  attempts      Int            @default(0)
+  error         String?
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+
+  patient     Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  series      AppointmentSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
+  @@index([createdAt])
+}
+
+/// Linha única (id = "clinica") com as configurações editáveis pelo admin.
+model ClinicSettings {
+  id                     String   @id @default("clinica")
+  clinicName             String
+  /// E.164
+  officialPhone          String
+  /// E.164
+  officialWhatsapp       String
+  whatsappGreeting       String
+  reminderOffsetsMinutes Int[]    @default([1440, 120])
+  patientSessionDays     Int      @default(90)
+  defaultDurationMinutes Int      @default(50)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  /// Nulo só se a conta do autor for removida.
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  /// Nunca coloque telefone completo aqui.
+  details     Json     @default("{}")
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  /// SHA-256 da chave (telefone, IP ou e-mail).
+  keyHash   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([keyHash, createdAt])
+}
