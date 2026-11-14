@@ -41,17 +41,32 @@ export async function consumeRateLimit(
 }
 
 /**
- * IP de quem fez a requisição, lido de X-Forwarded-For.
+ * Limite por IP. Quando o IP não é conhecido, este limite é pulado: juntar todos os acessos
+ * numa chave única deixaria qualquer pessoa travar a entrada de todos os outros.
+ * Nesses casos continuam valendo os limites por telefone e por e-mail.
+ */
+export async function consumirLimitePorIp(
+  prefixo: string,
+  ip: string | null,
+  regra: RegraDeLimite,
+  agora: Date = new Date(),
+): Promise<boolean> {
+  if (ip === null) return true;
+  return consumeRateLimit(`${prefixo}:${ip}`, regra, agora);
+}
+
+/**
+ * IP de quem fez a requisição, lido de X-Forwarded-For. Devolve nulo quando não dá para confiar.
  * Cada proxy acrescenta um IP à DIREITA da lista; o que vem à esquerda é escrito pelo próprio
  * cliente e pode ser forjado. Por isso contamos a partir da direita, pulando só os proxies que
  * são nossos (TRUSTED_PROXY_HOPS). Sem proxy configurado, o cabeçalho inteiro é ignorado.
  */
-export function ipDoCliente(xForwardedFor: string | null, proxiesConfiaveis: number): string {
-  if (proxiesConfiaveis <= 0) return "sem-proxy";
+export function ipDoCliente(xForwardedFor: string | null, proxiesConfiaveis: number): string | null {
+  if (proxiesConfiaveis <= 0) return null;
 
   const saltos = (xForwardedFor ?? "")
     .split(",")
     .map((salto) => salto.trim())
     .filter((salto) => salto !== "");
-  return saltos.at(-proxiesConfiaveis) ?? "desconhecido";
+  return saltos.at(-proxiesConfiaveis) ?? null;
 }

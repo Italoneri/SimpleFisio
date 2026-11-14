@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger, mensagemDoErro } from "@/lib/logger";
 import { maskPhoneForLog } from "@/lib/telefone";
-import { consumeRateLimit, LIMITES } from "./limites";
+import { consumeRateLimit, consumirLimitePorIp, LIMITES } from "./limites";
 import { getSmsProvider } from "./sms";
 import type { SmsProvider } from "./sms/SmsProvider";
 
@@ -65,13 +65,13 @@ async function enviarSms(sms: SmsProvider, phone: string, code: string): Promise
  * menos o SMS: assim ninguém descobre, pela tela, se um telefone é de paciente da clínica.
  */
 export async function requestOtp(
-  input: { phone: string; ip: string },
+  input: { phone: string; ip: string | null },
   deps: RequestDeps = {},
 ): Promise<RequestOtpResult> {
   const agora = deps.agora ?? new Date();
   const dentroDoLimite =
     (await consumeRateLimit(`otp:phone:${input.phone}`, LIMITES.otpPorTelefone, agora)) &&
-    (await consumeRateLimit(`otp:ip:${input.ip}`, LIMITES.otpPorIp, agora));
+    (await consumirLimitePorIp("otp:ip", input.ip, LIMITES.otpPorIp, agora));
   if (!dentroDoLimite) {
     logger.warn("auth.requestOtp", { phone: maskPhoneForLog(input.phone), motivo: "rate_limited" });
     return { status: "rate_limited" };

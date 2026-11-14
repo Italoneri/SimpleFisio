@@ -181,6 +181,16 @@ describe("otp", () => {
     expect(respostas.at(-1)).toEqual({ status: "rate_limited" });
   });
 
+  it("não junta todo mundo num limite só quando o IP é desconhecido", async () => {
+    const respostas = [];
+    for (let i = 0; i < 12; i += 1) {
+      const phone = `+55629000020${String(i).padStart(2, "0")}`;
+      respostas.push(await requestOtp({ phone, ip: null }, { sms, agora: AGORA }));
+    }
+
+    expect(respostas.every((r) => r.status === "sent")).toBe(true);
+  });
+
   describe("número que não é de paciente", () => {
     it("responde igual a um número cadastrado, sem enviar SMS", async () => {
       expect(await pedir(DESCONHECIDO)).toEqual({ status: "sent" });

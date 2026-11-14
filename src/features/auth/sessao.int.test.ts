@@ -203,6 +203,15 @@ describe("loginStaff", () => {
     expect(await entrar("ana@teste.local", "senha-correta-123")).toEqual({ ok: false, error: "invalid" });
   });
 
+  it("sem IP conhecido, limita só por e-mail", async () => {
+    await criarUsuario();
+    for (let i = 0; i < 25; i += 1) {
+      await loginStaff({ email: `outro${i}@teste.local`, password: "x", ip: null }, AGORA);
+    }
+
+    expect(await loginStaff({ email: "ana@teste.local", password: "senha-correta-123", ip: null }, AGORA)).toMatchObject({ ok: true });
+  });
+
   it("bloqueia a 6ª tentativa em 15 minutos, mesmo com a senha certa", async () => {
     await criarUsuario();
     for (let i = 0; i < 5; i += 1) await entrar("ana@teste.local", "errada");

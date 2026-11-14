@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/logger";
 import { ipDoCliente } from "./limites";
 import {
   PENDENTE_VALIDADE_MIN,
@@ -99,7 +100,11 @@ export async function clearLoginCookies(): Promise<void> {
   jar.delete(COOKIE_TELEFONE_OTP);
 }
 
-/** IP de quem fez a requisição, para limitar tentativas (ver ipDoCliente). */
-export async function clientIp(): Promise<string> {
-  return ipDoCliente((await headers()).get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS);
+/** IP de quem fez a requisição, para limitar tentativas. Nulo quando não é confiável (ver ipDoCliente). */
+export async function clientIp(): Promise<string | null> {
+  const ip = ipDoCliente((await headers()).get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS);
+  if (ip === null && env.NODE_ENV === "production") {
+    logger.warn("auth.clientIp", { motivo: "IP desconhecido; confira TRUSTED_PROXY_HOPS" });
+  }
+  return ip;
 }

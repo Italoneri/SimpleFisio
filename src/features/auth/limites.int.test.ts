@@ -44,14 +44,14 @@ describe("ipDoCliente", () => {
   });
 
   it("não confia no cabeçalho quando não há proxy configurado", () => {
-    expect(ipDoCliente("9.9.9.9", 0)).toBe("sem-proxy");
+    expect(ipDoCliente("9.9.9.9", 0)).toBeNull();
   });
 
-  it.each([null, "", " , "])("devolve um valor fixo quando o cabeçalho é %j", (xff) => {
-    expect(ipDoCliente(xff, 1)).toBe("desconhecido");
+  it.each([null, "", " , "])("devolve nulo, e não um valor compartilhado, quando o cabeçalho é %j", (xff) => {
+    expect(ipDoCliente(xff, 1)).toBeNull();
   });
 
-  it("devolve um valor fixo quando há menos saltos do que proxies configurados", () => {
-    expect(ipDoCliente("203.0.113.7", 2)).toBe("desconhecido");
+  it("devolve nulo quando há menos saltos do que proxies configurados", () => {
+    expect(ipDoCliente("203.0.113.7", 2)).toBeNull();
   });
 });

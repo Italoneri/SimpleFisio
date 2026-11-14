@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { err, ok, type Result } from "@/lib/result";
-import { consumeRateLimit, LIMITES } from "./limites";
+import { consumeRateLimit, consumirLimitePorIp, LIMITES } from "./limites";
 import { hashPassword, verifyPassword } from "./senha";
 
 export type LoginStaffError = "invalid" | "rate_limited";
@@ -21,13 +21,13 @@ export function secondFactorRequired(user: { twoFactorEnabled: boolean }): boole
 }
 
 export async function loginStaff(
-  input: { email: string; password: string; ip: string },
+  input: { email: string; password: string; ip: string | null },
   agora: Date = new Date(),
 ): Promise<Result<{ userId: string }, LoginStaffError>> {
   const email = input.email.trim().toLowerCase();
   const dentroDoLimite =
     (await consumeRateLimit(`login:email:${email}`, LIMITES.loginPorEmail, agora)) &&
-    (await consumeRateLimit(`login:ip:${input.ip}`, LIMITES.loginPorIp, agora));
+    (await consumirLimitePorIp("login:ip", input.ip, LIMITES.loginPorIp, agora));
   if (!dentroDoLimite) {
     logger.warn("auth.loginStaff", { motivo: "rate_limited" });
     return err("rate_limited");
