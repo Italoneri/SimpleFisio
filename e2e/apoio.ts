@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { exec } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
@@ -13,13 +13,16 @@ export type Cenario = {
   mariaId: string;
   joseId: string;
   antoniaId: string;
+  /** Início (ISO) da próxima consulta da Antônia; só existe com `comConsultas`. */
+  proximaDaAntonia: string | null;
 };
 
-const executar = promisify(execFile);
+const executarComando = promisify(exec);
 
 /** Esvazia o banco de testes e cria o cenário básico (ver e2e/cenario.ts). */
-export async function prepararBanco(): Promise<Cenario> {
-  const { stdout } = await executar("pnpm", ["exec", "tsx", "e2e/cenario.ts"], { shell: true });
+export async function prepararBanco(opcoes: { comConsultas?: boolean } = {}): Promise<Cenario> {
+  const comando = `pnpm exec tsx e2e/cenario.ts${opcoes.comConsultas ? " --consultas" : ""}`;
+  const { stdout } = await executarComando(comando);
   const ultimaLinha = stdout.trim().split(/\r?\n/).at(-1) ?? "";
   return JSON.parse(ultimaLinha) as Cenario;
 }

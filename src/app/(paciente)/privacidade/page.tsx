@@ -1,0 +1,64 @@
+import type { Metadata } from "next";
+import { BotaoLink } from "@/components/Botao";
+import { CascaPublica } from "@/components/CascaPublica";
+import { obterClinica } from "@/features/configuracoes/clinica";
+import { formatPhoneDisplay } from "@/lib/telefone";
+
+export const metadata: Metadata = { title: "Privacidade" };
+
+/** Página pública, em linguagem simples (RNF01): o que guardamos, por quê e como pedir exclusão. */
+export default async function PaginaPrivacidade() {
+  const clinica = await obterClinica();
+
+  return (
+    <CascaPublica>
+      <h1 className="text-3xl font-bold">Privacidade</h1>
+
+      <section aria-labelledby="o-que" className="flex flex-col gap-3">
+        <h2 id="o-que" className="text-2xl font-bold">
+          O que a clínica guarda sobre você
+        </h2>
+        <p className="text-lg">Guardamos só o necessário para marcar e lembrar suas consultas:</p>
+        <ul className="flex list-disc flex-col gap-2 pl-6 text-lg">
+          <li>seu nome e o número do seu celular;</li>
+          <li>os dias e horários das suas consultas e com qual profissional;</li>
+          <li>se a consulta foi realizada, se você faltou ou se foi cancelada.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="nao-guarda" className="flex flex-col gap-3">
+        <h2 id="nao-guarda" className="text-2xl font-bold">
+          O que este aplicativo não guarda
+        </h2>
+        <p className="text-lg">
+          Não guardamos CPF, endereço, data de nascimento, e-mail nem dados de banco. Também não
+          guardamos nada sobre sua saúde, seu tratamento ou seus exames.
+        </p>
+      </section>
+
+      <section aria-labelledby="por-que" className="flex flex-col gap-3">
+        <h2 id="por-que" className="text-2xl font-bold">
+          Para que usamos
+        </h2>
+        <p className="text-lg">
+          O celular serve para você entrar no aplicativo com um código e para receber os lembretes de
+          consulta. Seus dados não são vendidos nem passados para outras empresas.
+        </p>
+      </section>
+
+      <section aria-labelledby="apagar" className="flex flex-col gap-3">
+        <h2 id="apagar" className="text-2xl font-bold">
+          Como pedir para ver ou apagar seus dados
+        </h2>
+        <p className="text-lg">
+          Você pode pedir uma cópia dos seus dados ou pedir para apagar tudo. É só falar com a recepção,
+          pessoalmente ou pelo telefone <strong>{formatPhoneDisplay(clinica.officialPhone)}</strong>.
+        </p>
+      </section>
+
+      <BotaoLink href="/" variante="secundario">
+        Voltar
+      </BotaoLink>
+    </CascaPublica>
+  );
+}
