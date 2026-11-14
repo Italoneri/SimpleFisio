@@ -1,0 +1,51 @@
+import { diaRelativo, formatDataPorExtenso, primeiroNome } from "@/lib/datas";
+import type { ReminderKind } from "@/generated/prisma/client";
+import type { ReminderMessage } from "./canais/tipos";
+
+// Regras dos textos, pensadas contra golpes (RF02). Valem para qualquer canal:
+//  - SEM links: golpes costumam usar links. O paciente abre o aplicativo pelo ícone.
+//  - Mínimo de dados: primeiro nome, dia, horário e nome da clínica. Nada sobre profissional,
+//    diagnóstico ou tratamento.
+//  - Sempre terminar com o aviso de que a clínica não pede dinheiro, Pix ou senhas.
+
+export const FINAL_CONTRA_GOLPES =
+  "Para ver os detalhes, abra o aplicativo pelo ícone na tela do seu celular. " +
+  "A clínica nunca pede dinheiro, Pix ou senhas.";
+
+const LIGUE_PARA_REMARCAR = "Para marcar outro dia, ligue para a clínica.";
+
+export type DadosDoTexto = {
+  nomeDoPaciente: string;
+  clinicName: string;
+  /** Início da consulta (avisos de uma consulta só). */
+  startsAt?: Date;
+  /** Resumo da série ("toda terça e quinta às 14h, de … a …"). */
+  resumo?: string;
+  agora: Date;
+};
+
+/** "amanhã, sexta-feira, 20 de novembro, às 14h" */
+function quando(dados: DadosDoTexto): string {
+  if (!dados.startsAt) return "";
+  const porExtenso = formatDataPorExtenso(dados.startsAt);
+  const minusculo = porExtenso.charAt(0).toLowerCase() + porExtenso.slice(1);
+  const relativo = diaRelativo(dados.startsAt, dados.agora);
+  return relativo ? `${relativo}, ${minusculo}` : minusculo;
+}
+
+const CORPO: Record<ReminderKind, (dados: DadosDoTexto) => string> = {
+  LEMBRETE: (d) => `Lembrete da ${d.clinicName}: você tem consulta ${quando(d)}.`,
+  CRIADA: (d) => `A ${d.clinicName} marcou uma consulta para você: ${quando(d)}.`,
+  REMARCADA: (d) => `A ${d.clinicName} mudou o dia da sua consulta. Agora ela é ${quando(d)}.`,
+  CANCELADA: (d) => `A ${d.clinicName} cancelou sua consulta de ${quando(d)}. ${LIGUE_PARA_REMARCAR}`,
+  SERIE_CRIADA: (d) => `A ${d.clinicName} marcou suas consultas: ${d.resumo ?? ""}.`,
+  SERIE_CANCELADA: (d) => `A ${d.clinicName} cancelou suas consultas ${d.resumo ?? ""}. ${LIGUE_PARA_REMARCAR}`,
+};
+
+export function montarTexto(kind: ReminderKind, dados: DadosDoTexto): ReminderMessage {
+  const saudacao = `Olá, ${primeiroNome(dados.nomeDoPaciente)}.`;
+  return {
+    title: dados.clinicName,
+    body: `${saudacao} ${CORPO[kind](dados)} ${FINAL_CONTRA_GOLPES}`,
+  };
+}

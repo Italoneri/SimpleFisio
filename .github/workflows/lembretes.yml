@@ -1,0 +1,32 @@
+# Agendador gratuito dos lembretes: chama a rota de cron do app a cada 10 minutos.
+# Necessário porque o Vercel Cron do plano gratuito só roda uma vez por dia.
+#
+# Configure em Settings > Secrets and variables > Actions:
+#   APP_URL      endereço público do app, ex.: https://simplefisio.vercel.app
+#   CRON_SECRET  o mesmo valor da variável CRON_SECRET do app
+#
+# Enquanto os dois segredos não existirem, o passo é pulado.
+name: Lembretes
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  chamar-cron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Chamar a rota de lembretes
+        if: ${{ env.APP_URL != '' && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail --silent --show-error --max-time 60 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL}/api/cron/lembretes"

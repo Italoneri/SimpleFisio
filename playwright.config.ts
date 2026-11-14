@@ -9,6 +9,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // Um erro de build derruba todos os testes; parar cedo evita esperar o tempo limite de cada um.
+  maxFailures: 5,
   reporter: [["list"]],
   timeout: 60_000,
   use: {

@@ -129,6 +129,8 @@ model Appointment {
   respondedAt     DateTime?         @db.Timestamptz(3)
   seriesId        String?
   createdById     String
+  /// Quando o horário atual foi definido (criação ou última remarcação). Lembretes anteriores a isso não saem.
+  scheduledAt     DateTime          @default(now()) @db.Timestamptz(3)
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 

@@ -15,7 +15,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:test:prepare": "dotenv run -q -f .env.test -- prisma migrate deploy",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "cron": "tsx scripts/cron.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -121,6 +121,23 @@ test.describe("painel do admin", () => {
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("Cancelada");
   });
 
+  test("registra no log o aviso enviado ao paciente quando a consulta é marcada", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia: diaDaqui(2), hora: "14:00" });
+
+    // O envio acontece logo depois da resposta; a tela é recarregada até o registro aparecer.
+    await expect(async () => {
+      await page.goto("/admin/lembretes");
+      const linha = page.getByRole("row").filter({ hasText: "Consulta marcada" });
+      await expect(linha).toContainText("Antônia", { timeout: 1000 });
+      await expect(linha).toContainText("Enviado", { timeout: 1000 });
+      await expect(linha).not.toContainText("Pereira", { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarSemRolagemLateral(page);
+  });
+
   test("telas principais do admin passam no axe", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await agendar(page, {

@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requirePatient, requireStaff } from "@/features/auth/http";
+import { enviarAvisosAgora } from "@/features/lembretes/consulta";
 import { deLocalParaUtc, formatDataCurta, formatHora } from "@/lib/datas";
 import { primeiroErro, texto, textos, type EstadoFormulario } from "@/lib/formulario";
 import {
@@ -79,6 +81,8 @@ export async function agendarAction(_anterior: EstadoFormulario, formData: FormD
       : await criarConsulta(session, { ...consulta, startsAt: deLocalParaUtc(consulta.dia, consulta.hora) });
   if (!resultado.ok) return { erro: mensagemDoErro(resultado.error) };
 
+  // O aviso ao paciente sai logo depois da resposta; se falhar, o job periódico envia.
+  after(enviarAvisosAgora);
   redirect(`/admin/agenda?dia=${consulta.dia}`);
 }
 
@@ -97,6 +101,7 @@ export async function remarcarAction(_anterior: EstadoFormulario, formData: Form
   const resultado = await remarcarConsulta(session, dados.data.id, novoInicio);
   if (!resultado.ok) return { erro: mensagemDoErro(resultado.error) };
 
+  after(enviarAvisosAgora);
   redirect(`/admin/agenda?dia=${dados.data.dia}`);
 }
 
@@ -110,6 +115,7 @@ export async function cancelarAction(_anterior: EstadoFormulario, formData: Form
   const resultado = await cancelarConsulta(session, dados.data.id, dados.data.escopo);
   if (!resultado.ok) return { erro: mensagemDoErro(resultado.error) };
 
+  after(enviarAvisosAgora);
   redirect("/admin/agenda");
 }
 

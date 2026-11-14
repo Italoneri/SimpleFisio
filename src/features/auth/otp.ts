@@ -24,7 +24,7 @@ export type VerifyOtpResult =
 type RequestDeps = { sms?: SmsProvider; agora?: Date; gerarCodigo?: () => string };
 
 export function otpSmsText(clinicName: string, code: string): string {
-  return `Clínica de Fisioterapia ${clinicName}: seu código é ${code}. Nunca passe este código para ninguém, nem para quem diz ser da clínica.`;
+  return `${clinicName}: seu código é ${code}. Nunca passe este código para ninguém, nem para quem diz ser da clínica.`;
 }
 
 const gerarCodigoAleatorio = (): string => String(randomInt(0, 1_000_000)).padStart(6, "0");

@@ -167,6 +167,7 @@ export async function criarConsulta(
           professionalId: input.professionalId,
           roomId: input.roomId,
           ...intervalo,
+          scheduledAt: agora,
           createdById: actor.userId,
         },
       });
@@ -222,6 +223,7 @@ export async function criarSerie(
           professionalId: input.professionalId,
           roomId: input.roomId,
           ...intervalo,
+          scheduledAt: agora,
           seriesId: serie.id,
           createdById: actor.userId,
         })),
@@ -286,7 +288,7 @@ export async function remarcarConsulta(
 
       const consulta = await tx.appointment.update({
         where: { id },
-        data: { ...intervalo, status: "AGENDADA", patientResponse: null, respondedAt: null },
+        data: { ...intervalo, scheduledAt: agora, status: "AGENDADA", patientResponse: null, respondedAt: null },
       });
       await registrarAuditoria(tx, {
         actorUserId: actor.userId,
