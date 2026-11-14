@@ -17,7 +17,15 @@ export function classesBotao(variante: VarianteBotao = "primario", extra = ""): 
   return `${BASE} ${VARIANTES[variante]} ${extra}`.trim();
 }
 
-type BotaoProps = ComponentProps<"button"> & { variante?: VarianteBotao };
+const BASE_PEQUENO =
+  "inline-flex min-h-11 items-center justify-center rounded-lg border-2 px-3 py-1 text-center text-sm font-bold no-underline disabled:cursor-not-allowed disabled:opacity-70";
+
+/** Botão menor, só para as telas densas da equipe (o paciente sempre usa o botão grande). */
+export function classesBotaoPequeno(variante: VarianteBotao = "secundario", extra = ""): string {
+  return `${BASE_PEQUENO} ${VARIANTES[variante]} ${extra}`.trim();
+}
+
+type BotaoProps =ComponentProps<"button"> & { variante?: VarianteBotao };
 
 export function Botao({ variante = "primario", className, type = "submit", ...resto }: BotaoProps) {
   return <button type={type} className={classesBotao(variante, className)} {...resto} />;

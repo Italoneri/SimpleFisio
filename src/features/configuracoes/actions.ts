@@ -1,0 +1,65 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireStaff } from "@/features/auth/http";
+import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
+import { parsePhoneBR } from "@/lib/telefone";
+import { atualizarClinica } from "./atualizar";
+
+const MINUTOS_POR_HORA = 60;
+const MAX_HORAS_DE_ANTECEDENCIA = 168;
+
+/** "24, 2" → [1440, 120]. Devolve nulo se algum item não for um número de horas válido. */
+function lerAntecedencias(valor: string): number[] | null {
+  const horas = valor
+    .split(",")
+    .map((parte) => parte.trim())
+    .filter((parte) => parte !== "")
+    .map(Number);
+  const validas = horas.every((h) => Number.isInteger(h) && h >= 1 && h <= MAX_HORAS_DE_ANTECEDENCIA);
+  if (horas.length === 0 || horas.length > 4 || !validas) return null;
+  return [...new Set(horas)].sort((a, b) => b - a).map((h) => h * MINUTOS_POR_HORA);
+}
+
+const esquema = z.object({
+  clinicName: z.string().min(2, "Digite o nome da clínica.").max(80),
+  whatsappGreeting: z.string().min(2, "Digite a mensagem inicial do WhatsApp.").max(200),
+  patientSessionDays: z.coerce.number().int().min(1, "A sessão do paciente dura pelo menos 1 dia.").max(365),
+  defaultDurationMinutes: z.coerce.number().int().min(10, "A consulta dura pelo menos 10 minutos.").max(240),
+});
+
+export async function atualizarClinicaAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const dados = esquema.safeParse({
+    clinicName: texto(formData, "nome"),
+    whatsappGreeting: texto(formData, "mensagemWhatsapp"),
+    patientSessionDays: texto(formData, "diasDeSessao"),
+    defaultDurationMinutes: texto(formData, "duracao"),
+  });
+  if (!dados.success) return { erro: primeiroErro(dados.error) };
+
+  const telefone = parsePhoneBR(texto(formData, "telefone"));
+  const whatsapp = parsePhoneBR(texto(formData, "whatsapp"));
+  if (!telefone.ok || !whatsapp.ok) {
+    return { erro: "Confira os números oficiais: DDD e celular, por exemplo (62) 99999-1234." };
+  }
+  const antecedencias = lerAntecedencias(texto(formData, "antecedencias"));
+  if (!antecedencias) {
+    return { erro: "Antecedência dos lembretes: digite horas inteiras separadas por vírgula, por exemplo 24, 2." };
+  }
+
+  const resultado = await atualizarClinica(session, {
+    ...dados.data,
+    officialPhone: telefone.value,
+    officialWhatsapp: whatsapp.value,
+    reminderOffsetsMinutes: antecedencias,
+  });
+  if (!resultado.ok) return { erro: "Você não tem permissão para fazer isso." };
+
+  revalidatePath("/", "layout");
+  return { aviso: "Configurações salvas." };
+}

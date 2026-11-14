@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { EstadoFormulario } from "@/lib/formulario";
 import { parsePhoneBR, type PhoneError } from "@/lib/telefone";
 import {
   clearLoginCookies,
@@ -19,8 +20,6 @@ import {
 import { loginStaff, type LoginStaffError } from "./loginEquipe";
 import { pacientesDoTelefone, requestOtp, verifyOtp, type VerifyOtpResult } from "./otp";
 import { createPatientSession, createStaffSession, destroySession, switchPatient } from "./sessao";
-
-export type EstadoFormulario = { erro?: string; aviso?: string };
 
 const ERRO_TELEFONE: Record<PhoneError, string> = {
   incompleto: "O número parece incompleto. Confira se colocou o DDD.",

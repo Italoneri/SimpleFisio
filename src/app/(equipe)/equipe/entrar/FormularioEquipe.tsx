@@ -3,7 +3,8 @@
 import { useActionState } from "react";
 import { Botao } from "@/components/Botao";
 import { Campo, MensagemFormulario } from "@/components/Campo";
-import { entrarEquipe, type EstadoFormulario } from "@/features/auth/actions";
+import { entrarEquipe } from "@/features/auth/actions";
+import type { EstadoFormulario } from "@/lib/formulario";
 
 const ESTADO_INICIAL: EstadoFormulario = {};
 

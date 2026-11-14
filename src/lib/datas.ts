@@ -103,3 +103,28 @@ export function somarMinutos(data: Date, minutos: number): Date {
 export function primeiroNome(nome: string): string {
   return nome.trim().split(/\s+/)[0] ?? "";
 }
+
+const formatadorDiaEMes = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "numeric", month: "long" });
+
+/** "17 de novembro" */
+export function formatDiaEMes(data: Date): string {
+  return formatadorDiaEMes.format(data);
+}
+
+const formatadorCurto = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TZ,
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+/** "sex., 20/11" — para telas densas da equipe. */
+export function formatDataCurta(data: Date): string {
+  return formatadorCurto.format(data);
+}
+
+/** "14:00", no fuso de São Paulo, para campos <input type="time">. */
+export function horaLocal(data: Date): string {
+  const { hora, minuto } = partesLocais(data);
+  return `${doisDigitos(hora)}:${doisDigitos(minuto)}`;
+}

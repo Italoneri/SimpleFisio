@@ -30,6 +30,22 @@ export function Campo({ rotulo, ajuda, name, className, ...resto }: CampoProps) 
   );
 }
 
+type SelecaoProps = ComponentProps<"select"> & { rotulo: string; name: string };
+
+/** Lista de escolha com rótulo sempre visível. */
+export function Selecao({ rotulo, name, className, children, ...resto }: SelecaoProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={name} className="text-lg font-bold">
+        {rotulo}
+      </label>
+      <select id={name} name={name} className={`${CLASSES_CAMPO} ${className ?? ""}`.trim()} {...resto}>
+        {children}
+      </select>
+    </div>
+  );
+}
+
 /** Mensagem de erro ou de confirmação de um formulário, lida em voz alta por leitores de tela. */
 export function MensagemFormulario({ erro, aviso }: { erro?: string; aviso?: string }) {
   if (erro) {

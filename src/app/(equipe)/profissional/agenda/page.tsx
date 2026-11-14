@@ -1,17 +1,25 @@
-import { Botao } from "@/components/Botao";
-import { sair } from "@/features/auth/actions";
+import type { Metadata } from "next";
+import { AgendaDaEquipe } from "@/components/AgendaDaEquipe";
+import { lerDia, lerVisao } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
 
-// Provisória: a agenda entra na etapa 3.
-export default async function PaginaAgenda() {
-  await requireStaff(["PROFISSIONAL"]);
+export const metadata: Metadata = { title: "Minha agenda" };
+
+export default async function PaginaAgendaDoProfissional({ searchParams }: PageProps<"/profissional/agenda">) {
+  const session = await requireStaff(["PROFISSIONAL"]);
+  const parametros = await searchParams;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8">
-      <h1 className="text-3xl font-bold">Agenda</h1>
-      <form action={sair}>
-        <Botao variante="secundario">Sair</Botao>
-      </form>
-    </main>
+    <>
+      <h1 className="text-2xl font-bold">Minha agenda</h1>
+      <p>Depois do horário da consulta, marque se ela foi realizada ou se o paciente faltou.</p>
+      <AgendaDaEquipe
+        caminho="/profissional/agenda"
+        perfil="PROFISSIONAL"
+        dia={lerDia(parametros.dia)}
+        visao={lerVisao(parametros.visao)}
+        professionalId={session.userId}
+      />
+    </>
   );
 }

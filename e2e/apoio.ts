@@ -79,3 +79,18 @@ export async function esperarBotoesGrandes(page: Page): Promise<void> {
 export function alertaDoFormulario(page: Page): Locator {
   return page.locator("p[role=alert]");
 }
+
+/** Dia do calendário de São Paulo, daqui a N dias (AAAA-MM-DD). */
+export function diaDaqui(dias: number): string {
+  const alvo = new Date(Date.now() + dias * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(alvo);
+}
+
+/** A página não pode ficar mais larga que a tela (rolagem lateral da página inteira). */
+export async function esperarSemRolagemLateral(page: Page): Promise<void> {
+  const [larguraDoConteudo, larguraDaTela] = await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.clientWidth,
+  ]);
+  expect(larguraDoConteudo).toBeLessThanOrEqual(larguraDaTela);
+}

@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import { Campo } from "@/components/Campo";
+import { CampoTelefone } from "@/components/CampoTelefone";
+import { FormularioDeAcao } from "@/components/FormularioDeAcao";
+import { requireStaff } from "@/features/auth/http";
+import { atualizarClinicaAction } from "@/features/configuracoes/actions";
+import { obterClinica } from "@/features/configuracoes/clinica";
+
+export const metadata: Metadata = { title: "Configurações" };
+
+const MINUTOS_POR_HORA = 60;
+const semDdi = (telefone: string): string => telefone.replace("+55", "");
+
+export default async function PaginaConfiguracoes() {
+  await requireStaff(["ADMIN"]);
+  const clinica = await obterClinica();
+  const antecedencias = clinica.reminderOffsetsMinutes.map((minutos) => minutos / MINUTOS_POR_HORA).join(", ");
+
+  return (
+    <div className="flex max-w-2xl flex-col gap-5">
+      <h1 className="text-2xl font-bold">Configurações</h1>
+
+      <FormularioDeAcao acao={atualizarClinicaAction} rotuloDoBotao="Salvar configurações" rotuloEnviando="Salvando…">
+        <Campo
+          name="nome"
+          rotulo="Nome da clínica"
+          ajuda="Aparece nas mensagens e no aplicativo do paciente."
+          defaultValue={clinica.clinicName}
+          required
+        />
+        <CampoTelefone
+          name="telefone"
+          rotulo="Telefone oficial (botão “Ligar para a clínica”)"
+          valorInicial={semDdi(clinica.officialPhone)}
+        />
+        <CampoTelefone
+          name="whatsapp"
+          rotulo="WhatsApp oficial (botão “Falar no WhatsApp”)"
+          valorInicial={semDdi(clinica.officialWhatsapp)}
+        />
+        <Campo
+          name="mensagemWhatsapp"
+          rotulo="Mensagem inicial do WhatsApp"
+          ajuda="Texto que já vem escrito quando o paciente abre a conversa."
+          defaultValue={clinica.whatsappGreeting}
+          required
+        />
+        <Campo
+          name="antecedencias"
+          rotulo="Antecedência dos lembretes, em horas"
+          ajuda="Separe por vírgula. Exemplo: 24, 2 envia um lembrete 24 horas antes e outro 2 horas antes."
+          defaultValue={antecedencias}
+          inputMode="numeric"
+          required
+        />
+        <Campo
+          name="duracao"
+          rotulo="Duração de cada consulta, em minutos"
+          type="number"
+          min={10}
+          max={240}
+          defaultValue={clinica.defaultDurationMinutes}
+          required
+        />
+        <Campo
+          name="diasDeSessao"
+          rotulo="Dias que o paciente fica conectado no celular"
+          ajuda="Depois desse prazo, o paciente recebe um novo código por SMS para entrar."
+          type="number"
+          min={1}
+          max={365}
+          defaultValue={clinica.patientSessionDays}
+          required
+        />
+      </FormularioDeAcao>
+    </div>
+  );
+}
