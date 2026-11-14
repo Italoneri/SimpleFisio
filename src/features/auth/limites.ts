@@ -17,6 +17,8 @@ const hashDaChave = (chave: string): string => createHash("sha256").update(chave
 /**
  * Registra uma tentativa e diz se ela cabe no limite.
  * A contagem fica no Postgres para funcionar em ambiente serverless sem Redis.
+ * O bloqueio por chave torna "contar e registrar" atômico: sem ele, várias tentativas
+ * simultâneas contariam o mesmo total e passariam todas juntas.
  */
 export async function consumeRateLimit(
   chave: string,
@@ -25,11 +27,31 @@ export async function consumeRateLimit(
 ): Promise<boolean> {
   const keyHash = hashDaChave(chave);
   const desde = new Date(agora.getTime() - regra.windowMs);
-  const usadas = await db.rateLimitEvent.count({
-    where: { keyHash, createdAt: { gt: desde, lte: agora } },
-  });
-  if (usadas >= regra.max) return false;
 
-  await db.rateLimitEvent.create({ data: { keyHash, createdAt: agora } });
-  return true;
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${keyHash}, 0))::text`;
+    const usadas = await tx.rateLimitEvent.count({
+      where: { keyHash, createdAt: { gt: desde, lte: agora } },
+    });
+    if (usadas >= regra.max) return false;
+
+    await tx.rateLimitEvent.create({ data: { keyHash, createdAt: agora } });
+    return true;
+  });
+}
+
+/**
+ * IP de quem fez a requisição, lido de X-Forwarded-For.
+ * Cada proxy acrescenta um IP à DIREITA da lista; o que vem à esquerda é escrito pelo próprio
+ * cliente e pode ser forjado. Por isso contamos a partir da direita, pulando só os proxies que
+ * são nossos (TRUSTED_PROXY_HOPS). Sem proxy configurado, o cabeçalho inteiro é ignorado.
+ */
+export function ipDoCliente(xForwardedFor: string | null, proxiesConfiaveis: number): string {
+  if (proxiesConfiaveis <= 0) return "sem-proxy";
+
+  const saltos = (xForwardedFor ?? "")
+    .split(",")
+    .map((salto) => salto.trim())
+    .filter((salto) => salto !== "");
+  return saltos.at(-proxiesConfiaveis) ?? "desconhecido";
 }

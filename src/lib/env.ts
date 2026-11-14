@@ -8,6 +8,7 @@ const esquema = z.object({
   SESSION_SECRET: z.string().min(32),
   OTP_PEPPER: z.string().min(32),
   CRON_SECRET: z.string().min(16),
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   SMS_PROVIDER: z.enum(["console", "http", "arquivo"]).default("console"),
   SMS_FILE_PATH: z.preprocess(vazioComoAusente, z.string().default(".e2e/sms.json")),
   NOTIFICATION_CHANNEL: z.enum(["console", "webpush", "sms", "whatsapp"]).default("console"),

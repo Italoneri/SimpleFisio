@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { env } from "@/lib/env";
+import { ipDoCliente } from "./limites";
 import {
   PENDENTE_VALIDADE_MIN,
   readPendingPhone,
@@ -98,9 +99,7 @@ export async function clearLoginCookies(): Promise<void> {
   jar.delete(COOKIE_TELEFONE_OTP);
 }
 
-/** IP de quem fez a requisição, para limitar tentativas. */
+/** IP de quem fez a requisição, para limitar tentativas (ver ipDoCliente). */
 export async function clientIp(): Promise<string> {
-  const cabecalhos = await headers();
-  const encaminhado = cabecalhos.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return encaminhado || cabecalhos.get("x-real-ip") || "desconhecido";
+  return ipDoCliente((await headers()).get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS);
 }
