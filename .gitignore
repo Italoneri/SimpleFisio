@@ -52,3 +52,5 @@ next-env.d.ts
 /src/generated/
 
 /src/generated/prisma
+/.next-e2e/
+/.e2e/

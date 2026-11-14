@@ -1,0 +1,29 @@
+"use client";
+
+import { useState } from "react";
+import { mascararTelefone } from "@/lib/telefone";
+import { Campo } from "./Campo";
+
+type CampoTelefoneProps = { name?: string; rotulo?: string; valorInicial?: string };
+
+export function CampoTelefone({
+  name = "telefone",
+  rotulo = "Número do celular com DDD",
+  valorInicial = "",
+}: CampoTelefoneProps) {
+  const [valor, setValor] = useState(mascararTelefone(valorInicial));
+
+  return (
+    <Campo
+      name={name}
+      rotulo={rotulo}
+      ajuda="Exemplo: (62) 99999-1234"
+      type="tel"
+      inputMode="numeric"
+      autoComplete="tel-national"
+      required
+      value={valor}
+      onChange={(evento) => setValor(mascararTelefone(evento.target.value))}
+    />
+  );
+}

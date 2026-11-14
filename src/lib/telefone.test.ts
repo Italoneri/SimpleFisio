@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPhoneDisplay, maskPhoneForLog, parsePhoneBR } from "./telefone";
+import { formatPhoneDisplay, mascararTelefone, maskPhoneForLog, parsePhoneBR } from "./telefone";
 
 describe("parsePhoneBR", () => {
   it.each([
@@ -39,5 +39,21 @@ describe("maskPhoneForLog", () => {
 describe("formatPhoneDisplay", () => {
   it("mostra o número como o paciente costuma ler", () => {
     expect(formatPhoneDisplay("+5562999991234")).toBe("(62) 99999-1234");
+  });
+});
+
+describe("mascararTelefone", () => {
+  it.each([
+    ["", ""],
+    ["6", "(6"],
+    ["62", "(62"],
+    ["629", "(62) 9"],
+    ["6299999", "(62) 99999"],
+    ["62999991234", "(62) 99999-1234"],
+    ["(62) 99999-1234", "(62) 99999-1234"],
+    ["629999912345678", "(62) 99999-1234"],
+    ["62 abc 9", "(62) 9"],
+  ])("formata %j como %j", (digitado, esperado) => {
+    expect(mascararTelefone(digitado)).toBe(esperado);
   });
 });

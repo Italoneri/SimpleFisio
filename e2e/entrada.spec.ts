@@ -1,0 +1,113 @@
+import { expect, test } from "@playwright/test";
+import {
+  alertaDoFormulario,
+  entrarComoEquipe,
+  entrarComoPaciente,
+  esperarBotoesGrandes,
+  esperarSemViolacoesDeAcessibilidade,
+  pedirCodigo,
+  prepararBanco,
+  ultimoCodigo,
+} from "./apoio";
+
+test.beforeEach(async () => {
+  await prepararBanco();
+});
+
+test.describe("entrada do paciente", () => {
+  test("entra com o código recebido por SMS", async ({ page }) => {
+    await entrarComoPaciente(page, "62 90000-0002");
+
+    await expect(page).toHaveURL(/\/inicio$/);
+  });
+
+  test("pergunta “Quem é você?” quando o celular é compartilhado", async ({ page }) => {
+    await pedirCodigo(page, "62900000001");
+    await page.getByLabel("Código de 6 números").fill(await ultimoCodigo());
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+
+    await expect(page.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await page.getByRole("button", { name: "José" }).click();
+
+    await expect(page).toHaveURL(/\/inicio$/);
+  });
+
+  test("aplica a máscara no telefone enquanto a pessoa digita", async ({ page }) => {
+    await page.goto("/entrar");
+    const campo = page.getByLabel("Número do celular com DDD");
+    await campo.pressSequentially("62900000002");
+
+    await expect(campo).toHaveValue("(62) 90000-0002");
+    await expect(campo).toHaveAttribute("inputmode", "numeric");
+  });
+
+  test("explica o que fazer quando o número está incompleto", async ({ page }) => {
+    await page.goto("/entrar");
+    await page.getByLabel("Número do celular com DDD").fill("90000-0002");
+    await page.getByRole("button", { name: "Receber código" }).click();
+
+    await expect(alertaDoFormulario(page)).toHaveText(
+      "O número parece incompleto. Confira se colocou o DDD.",
+    );
+  });
+
+  test("mostra a mesma tela para um número que não é de paciente", async ({ page }) => {
+    await pedirCodigo(page, "62 90000-0555");
+
+    await expect(page.getByText("Se este número estiver cadastrado")).toBeVisible();
+  });
+
+  test("avisa quando o código não confere e deixa pedir outro", async ({ page }) => {
+    await pedirCodigo(page, "62 90000-0002");
+    const certo = await ultimoCodigo();
+    await page.getByLabel("Código de 6 números").fill(certo === "000000" ? "111111" : "000000");
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+
+    await expect(alertaDoFormulario(page)).toContainText("O código não confere");
+
+    await page.getByRole("button", { name: "Enviar novo código" }).click();
+    await expect(page.getByRole("status")).toContainText("Enviamos um novo código");
+  });
+
+  test("usa teclado numérico e preenchimento automático no campo do código", async ({ page }) => {
+    await pedirCodigo(page, "62 90000-0002");
+    const campo = page.getByLabel("Código de 6 números");
+
+    await expect(campo).toHaveAttribute("inputmode", "numeric");
+    await expect(campo).toHaveAttribute("autocomplete", "one-time-code");
+  });
+
+  test("telas de entrada passam no axe e têm botões grandes", async ({ page }) => {
+    await page.goto("/entrar");
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarBotoesGrandes(page);
+
+    await pedirCodigo(page, "62 90000-0002");
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarBotoesGrandes(page);
+  });
+});
+
+test.describe("entrada da equipe", () => {
+  test("admin entra com e-mail e senha e cai na agenda", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+
+    await expect(page).toHaveURL(/\/admin\/agenda/);
+  });
+
+  test("profissional cai na própria agenda", async ({ page }) => {
+    await entrarComoEquipe(page, "ana@teste.local");
+
+    await expect(page).toHaveURL(/\/profissional\/agenda/);
+  });
+
+  test("senha errada mostra erro sem dizer qual campo está errado", async ({ page }) => {
+    await page.goto("/equipe/entrar");
+    await page.getByLabel("E-mail").fill("admin@teste.local");
+    await page.getByLabel("Senha").fill("errada");
+    await page.getByRole("button", { name: "Entrar" }).click();
+
+    await expect(alertaDoFormulario(page)).toHaveText("E-mail ou senha incorretos.");
+  });
+});

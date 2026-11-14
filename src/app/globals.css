@@ -1,26 +1,57 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Cores com contraste AAA sobre o fundo claro (RNF02). Não use cinza-claro para texto.
+ * texto sobre fundo: 17:1 · branco sobre primária: 8,4:1 · branco sobre perigo: 8:1
+ */
+@theme {
+  --color-fundo: #fffdf8;
+  --color-superficie: #ffffff;
+  --color-texto: #1a1a1a;
+  --color-texto-suave: #3d3d3d;
+  --color-primaria: #0a5c4a;
+  --color-primaria-forte: #06392e;
+  --color-primaria-clara: #e3f1ec;
+  --color-perigo: #9b1c1c;
+  --color-perigo-claro: #fde8e8;
+  --color-aviso: #fff1c2;
+  --color-aviso-texto: #3a2c00;
+  --color-borda: #4a4a4a;
+  --color-foco: #1d4ed8;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/*
+ * Letra base de 20px (125% do padrão do navegador), respeitando o tamanho que a pessoa
+ * já configurou no aparelho. O botão "Aumentar letra" troca o atributo data-letra.
+ */
+html {
+  font-size: 125%;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html[data-letra="grande"] {
+  font-size: 143.75%;
+}
+html[data-letra="maior"] {
+  font-size: 162.5%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 4px solid var(--color-foco);
+  outline-offset: 3px;
+  border-radius: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,50 @@
+import type { ComponentProps } from "react";
+
+export const CLASSES_CAMPO =
+  "min-h-14 w-full rounded-xl border-2 border-borda bg-superficie px-4 py-3 text-xl text-texto";
+
+type CampoProps = ComponentProps<"input"> & { rotulo: string; ajuda?: string; name: string };
+
+/** Campo de texto com rótulo sempre visível (nunca só placeholder). */
+export function Campo({ rotulo, ajuda, name, className, ...resto }: CampoProps) {
+  const idAjuda = ajuda ? `${name}-ajuda` : undefined;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={name} className="text-lg font-bold">
+        {rotulo}
+      </label>
+      {ajuda ? (
+        <p id={idAjuda} className="text-base text-texto-suave">
+          {ajuda}
+        </p>
+      ) : null}
+      <input
+        id={name}
+        name={name}
+        aria-describedby={idAjuda}
+        className={`${CLASSES_CAMPO} ${className ?? ""}`.trim()}
+        {...resto}
+      />
+    </div>
+  );
+}
+
+/** Mensagem de erro ou de confirmação de um formulário, lida em voz alta por leitores de tela. */
+export function MensagemFormulario({ erro, aviso }: { erro?: string; aviso?: string }) {
+  if (erro) {
+    return (
+      <p role="alert" className="rounded-lg border-2 border-perigo bg-perigo-claro px-4 py-3 text-lg font-semibold text-perigo">
+        {erro}
+      </p>
+    );
+  }
+  if (aviso) {
+    return (
+      <p role="status" className="rounded-lg border-2 border-primaria-forte bg-primaria-clara px-4 py-3 text-lg font-semibold text-primaria-forte">
+        {aviso}
+      </p>
+    );
+  }
+  return null;
+}

@@ -34,3 +34,11 @@ export function formatPhoneDisplay(e164: string): string {
   if (!match) return e164;
   return `(${match[1]}) ${match[2]}${match[3]}-${match[4]}`;
 }
+
+/** (62) 99999-1234, montado conforme a pessoa digita. */
+export function mascararTelefone(valor: string): string {
+  const digitos = valor.replace(/\D/g, "").slice(0, NATIONAL_LENGTH);
+  if (digitos.length <= 2) return digitos.length === 0 ? "" : `(${digitos}`;
+  if (digitos.length <= 7) return `(${digitos.slice(0, 2)}) ${digitos.slice(2)}`;
+  return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
+}
