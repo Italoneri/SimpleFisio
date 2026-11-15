@@ -105,6 +105,9 @@ export default async function PaginaInicio() {
       )}
 
       <div className="mt-4 flex flex-col gap-3 border-t-2 border-borda pt-5">
+        <BotaoLink href="/notificacoes" variante="secundario">
+          Lembretes no celular
+        </BotaoLink>
         {pessoasNoCelular.length > 1 ? (
           <BotaoLink href="/entrar/quem" variante="secundario">
             Trocar de pessoa

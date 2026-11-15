@@ -22,6 +22,7 @@ export type SessionData = PatientSession | StaffSession;
 
 export type NovaSessao = { token: string; expiresAt: Date };
 
+export const COOKIE_SESSAO = "sf_session";
 export const STAFF_SESSION_HORAS = 8;
 export const PENDENTE_VALIDADE_MIN = 10;
 const PATIENT_SESSION_DIAS_PADRAO = 90;

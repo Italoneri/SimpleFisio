@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { ipDoCliente } from "./limites";
 import {
+  COOKIE_SESSAO,
   PENDENTE_VALIDADE_MIN,
   readPendingPhone,
   resolveSession,
@@ -17,7 +18,6 @@ import {
   type StaffSession,
 } from "./sessao";
 
-const COOKIE_SESSAO = "sf_session";
 const COOKIE_PENDENTE = "sf_pendente";
 const COOKIE_TELEFONE_OTP = "sf_otp_fone";
 const TELEFONE_OTP_VALIDADE_MIN = 30;

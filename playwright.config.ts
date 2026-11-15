@@ -35,6 +35,8 @@ export default defineConfig({
       NEXT_DIST_DIR: ".next-e2e",
       SMS_PROVIDER: "arquivo",
       SMS_FILE_PATH: ".e2e/sms.json",
+      // Chave pública só de teste, para a tela de lembretes mostrar o botão de ativar.
+      VAPID_PUBLIC_KEY: "BOPOwvm3jbuia7fCuw2WOOKZe5gitSpx_PMH2Bob-Uky-lG9vls2e0Cpz3bS0-VGHU9RHlAw79yCwTliQQYpODA",
     },
   },
 });
