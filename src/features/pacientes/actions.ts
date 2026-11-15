@@ -7,6 +7,7 @@ import { requireStaff } from "@/features/auth/http";
 import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
 import { parsePhoneBR } from "@/lib/telefone";
 import { atualizarPaciente, criarPaciente } from "./cadastro";
+import { anonimizarPaciente, encerrarSessoes, excluirPaciente } from "./lgpd";
 
 const nome = z
   .string()
@@ -56,4 +57,54 @@ export async function atualizarPacienteAction(
 
   revalidatePath("/admin/pacientes");
   return { aviso: "Dados salvos." };
+}
+
+const NAO_ENCONTRADO = "Paciente não encontrado. Volte para a lista de pacientes.";
+
+const plural = (quantidade: number, um: string, varios: string): string =>
+  `${quantidade} ${quantidade === 1 ? um : varios}`;
+
+function lerId(formData: FormData): string {
+  const id = z.string().min(1).max(40).safeParse(texto(formData, "id"));
+  if (!id.success) redirect("/admin/pacientes");
+  return id.data;
+}
+
+export async function encerrarSessoesAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const resultado = await encerrarSessoes(session, lerId(formData));
+  if (!resultado.ok) return { erro: NAO_ENCONTRADO };
+
+  const { sessoes, aparelhos } = resultado.value;
+  const encerradas = plural(sessoes, "sessão encerrada", "sessões encerradas");
+  const removidos = plural(aparelhos, "aparelho removido", "aparelhos removidos");
+  return { aviso: `${encerradas} e ${removidos} dos lembretes. O paciente precisa entrar de novo com o código.` };
+}
+
+export async function anonimizarPacienteAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const resultado = await anonimizarPaciente(session, id);
+  if (!resultado.ok) return { erro: NAO_ENCONTRADO };
+
+  revalidatePath("/admin/pacientes");
+  redirect(`/admin/pacientes/${id}`);
+}
+
+export async function excluirPacienteAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const resultado = await excluirPaciente(session, lerId(formData));
+  if (!resultado.ok) return { erro: NAO_ENCONTRADO };
+
+  revalidatePath("/admin/pacientes");
+  redirect("/admin/pacientes");
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { classesBotaoPequeno } from "@/components/Botao";
 import { Campo } from "@/components/Campo";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
@@ -9,6 +10,33 @@ import { atualizarPacienteAction } from "@/features/pacientes/actions";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
 
 export const metadata: Metadata = { title: "Paciente" };
+
+const FERRAMENTAS = [
+  {
+    rotulo: "Exportar dados (JSON)",
+    caminho: "exportar",
+    variante: "secundario",
+    explicacao: "Baixa tudo o que a clínica guarda sobre o paciente, para entregar a ele se pedir.",
+  },
+  {
+    rotulo: "Encerrar sessões",
+    caminho: "privacidade/encerrar-sessoes",
+    variante: "secundario",
+    explicacao: "Sai da conta em todos os aparelhos. Use se o celular foi perdido ou emprestado.",
+  },
+  {
+    rotulo: "Anonimizar",
+    caminho: "privacidade/anonimizar",
+    variante: "perigo",
+    explicacao: "Apaga o nome e o celular e mantém as consultas passadas, sem identificação.",
+  },
+  {
+    rotulo: "Excluir de vez",
+    caminho: "privacidade/excluir",
+    variante: "perigo",
+    explicacao: "Apaga o paciente e todas as consultas dele.",
+  },
+] as const;
 
 export default async function PaginaPaciente({ params }: PageProps<"/admin/pacientes/[id]">) {
   await requireStaff(["ADMIN"]);
@@ -21,6 +49,11 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
       <div className="flex max-w-2xl flex-col gap-4">
         <h1 className="text-2xl font-bold">Paciente anonimizado</h1>
         <p>O nome e o celular deste paciente foram apagados. As consultas ficaram, sem identificação.</p>
+        <p>
+          <Link href={`/admin/pacientes/${paciente.id}/privacidade/excluir`} className={classesBotaoPequeno("perigo")}>
+            Excluir de vez
+          </Link>
+        </p>
         <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline">
           Voltar para pacientes
         </Link>
@@ -42,6 +75,26 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
           <Campo name="nome" rotulo="Nome completo" defaultValue={paciente.name ?? ""} autoComplete="off" required />
           <CampoTelefone rotulo="Celular com DDD" valorInicial={(paciente.phone ?? "").replace("+55", "")} />
         </FormularioDeAcao>
+      </section>
+
+      <section aria-labelledby="privacidade" className="flex flex-col gap-3 rounded-xl border-2 border-borda p-4">
+        <h2 id="privacidade" className="text-lg font-bold">
+          Privacidade (LGPD)
+        </h2>
+        <ul className="flex flex-col gap-4">
+          {FERRAMENTAS.map((ferramenta) => (
+            <li key={ferramenta.rotulo} className="flex flex-col items-start gap-1">
+              {/* O arquivo é baixado por uma rota, não por uma página: por isso <a>, e não <Link>. */}
+              <a
+                href={`/admin/pacientes/${paciente.id}/${ferramenta.caminho}`}
+                className={classesBotaoPequeno(ferramenta.variante)}
+              >
+                {ferramenta.rotulo}
+              </a>
+              <span>{ferramenta.explicacao}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline">
