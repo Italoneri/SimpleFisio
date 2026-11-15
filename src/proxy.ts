@@ -35,7 +35,10 @@ export function proxy(request: NextRequest): NextResponse {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "no-referrer");
+  // "same-origin" e não "no-referrer": outros sites continuam sem saber de onde a pessoa veio, mas
+  // com "no-referrer" o navegador manda `Origin: null` no envio comum de formulário (antes de o
+  // JavaScript carregar) e o Next recusa a Server Action.
+  response.headers.set("Referrer-Policy", "same-origin");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   // Páginas com dados de paciente não devem ficar guardadas em cache de navegador ou de rede.

@@ -7,6 +7,7 @@ import {
   esperarSemViolacoesDeAcessibilidade,
   pedirCodigo,
   prepararBanco,
+  SENHA_EQUIPE,
   ultimoCodigo,
 } from "./apoio";
 
@@ -109,5 +110,28 @@ test.describe("entrada da equipe", () => {
     await page.getByRole("button", { name: "Entrar" }).click();
 
     await expect(alertaDoFormulario(page)).toHaveText("E-mail ou senha incorretos.");
+  });
+});
+
+test.describe("formulário enviado antes de o JavaScript carregar", () => {
+  // Em celular lento a pessoa toca no botão antes de a página terminar de carregar;
+  // o navegador então envia o formulário sozinho, sem o JavaScript do aplicativo.
+  test.use({ javaScriptEnabled: false });
+
+  test("a equipe entra mesmo assim", async ({ page }) => {
+    await page.goto("/equipe/entrar");
+    await page.getByLabel("E-mail").fill("admin@teste.local");
+    await page.getByLabel("Senha").fill(SENHA_EQUIPE);
+    await page.getByRole("button", { name: "Entrar" }).click();
+
+    await expect(page).toHaveURL(/\/admin\/agenda/);
+  });
+
+  test("o paciente recebe o código mesmo assim", async ({ page }) => {
+    await page.goto("/entrar");
+    await page.getByLabel("Número do celular com DDD").fill("62900000002");
+    await page.getByRole("button", { name: "Receber código" }).click();
+
+    await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
   });
 });
