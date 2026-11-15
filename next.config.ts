@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // Cache Components fica desligado de propósito: toda página mostra dados de uma pessoa
   // e a CSP com nonce (src/proxy.ts) exige renderização a cada requisição.
   poweredByHeader: false,
+  // Demonstração pelo túnel HTTPS (README): em desenvolvimento o Next só aceita pedidos de
+  // "localhost", então o endereço do Cloudflare Tunnel precisa estar liberado.
+  allowedDevOrigins: ["*.trycloudflare.com"],
   // Os testes de ponta a ponta sobem um segundo servidor; cada um precisa da sua pasta de build.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // O service worker não passa pelo proxy; sem cache, uma versão nova chega logo a todos os celulares.

@@ -7,10 +7,13 @@ import {
   esperarSemRolagemLateral,
   esperarSemViolacoesDeAcessibilidade,
   prepararBanco,
+  type Cenario,
 } from "./apoio";
 
+let cenario: Cenario;
+
 test.beforeEach(async () => {
-  await prepararBanco();
+  cenario = await prepararBanco();
 });
 
 type NovaConsulta = { paciente: string; profissional: string; dia: string; hora: string; sala?: string };
@@ -149,7 +152,17 @@ test.describe("painel do admin", () => {
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarSemRolagemLateral(page);
 
-    for (const rota of ["/admin/agenda/nova", "/admin/pacientes", "/admin/profissionais", "/admin/salas", "/admin/configuracoes"]) {
+    const rotas = [
+      "/admin/agenda/nova",
+      "/admin/pacientes",
+      `/admin/pacientes/${cenario.antoniaId}`,
+      "/admin/profissionais",
+      "/admin/salas",
+      "/admin/lembretes",
+      "/admin/auditoria",
+      "/admin/configuracoes",
+    ];
+    for (const rota of rotas) {
       await page.goto(rota);
       await esperarSemViolacoesDeAcessibilidade(page);
       await esperarSemRolagemLateral(page);

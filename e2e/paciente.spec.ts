@@ -188,3 +188,28 @@ test.describe("falar com a clínica e confiança", () => {
     await esperarSemRolagemLateral(page);
   });
 });
+
+test.describe("acessibilidade de todas as telas do paciente", () => {
+  const TELAS = [
+    "/inicio",
+    "/inicio/nao-vou",
+    "/inicio/sair",
+    "/consultas",
+    "/historico",
+    "/falar",
+    "/notificacoes",
+    "/entrar/quem",
+    "/e-a-clinica",
+    "/privacidade",
+  ];
+
+  test("passam no axe (AA), têm botões de pelo menos 56 px e cabem em 360 px", async ({ page }) => {
+    await entrarComoPaciente(page, CASAL, "Maria");
+
+    for (const tela of TELAS) {
+      await page.goto(tela);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await esperarTelaAcessivel(page);
+    }
+  });
+});

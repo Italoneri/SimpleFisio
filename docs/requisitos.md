@@ -1,0 +1,105 @@
+# Requisitos e onde cada um está no código
+
+Este documento liga cada requisito do projeto ao código que o atende e ao teste que o confere. O desenho completo está em [`superpowers/specs/2026-11-13-simplefisio-design.md`](superpowers/specs/2026-11-13-simplefisio-design.md).
+
+Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, `*.int.test.ts`). Os de ponta a ponta ficam em `e2e/`.
+
+## Objetivos de Desenvolvimento Sustentável
+
+| ODS | Como o sistema contribui | Onde |
+| --- | --- | --- |
+| **ODS 3** — Saúde e bem-estar | Menos faltas e mais adesão ao tratamento: lembretes automáticos e uma tela que diz por extenso quando é a próxima consulta. | `src/features/lembretes/`, `src/app/(paciente)/inicio/page.tsx` |
+| **ODS 10** — Redução das desigualdades | Inclusão digital de idosos: letra grande, botões grandes com texto, uma ação por tela, entrada sem senha. | `src/app/(paciente)/`, `src/components/`, `src/app/globals.css` |
+
+## Requisitos funcionais
+
+### RF01 — Três perfis com autorização no servidor
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Entrada do paciente por código de 6 números (10 min, 5 tentativas) | `src/features/auth/otp.ts` | `otp.int.test.ts`, `e2e/entrada.spec.ts` |
+| Limites de pedidos por telefone e por IP | `src/features/auth/limites.ts` | `limites.int.test.ts` |
+| Celular compartilhado: tela "Quem é você?" e "Trocar de pessoa" | `src/app/(paciente)/entrar/quem/page.tsx`, `switchPatient` em `sessao.ts` | `sessao.int.test.ts`, `e2e/entrada.spec.ts`, `e2e/paciente.spec.ts` |
+| Sessão própria, token guardado só como hash | `src/features/auth/sessao.ts` | `sessao.int.test.ts` |
+| Entrada da equipe com e-mail e senha (argon2id) | `src/features/auth/loginEquipe.ts`, `senha.ts` | `sessao.int.test.ts`, `senha.test.ts` |
+| Toda página e action confere o perfil antes de qualquer coisa | `requirePatient` e `requireStaff` em `src/features/auth/http.ts` | `e2e/admin.spec.ts` ("autorização entre perfis"), `e2e/lgpd.spec.ts` |
+| Regras de negócio recusam o perfil errado mesmo se chamadas direto | checagem de `actor.role` em `src/features/*/` | `cadastros.int.test.ts`, `consultas.int.test.ts`, `lgpd.int.test.ts` |
+| Paciente só vê os próprios dados | consultas sempre filtradas pelo `patientId` da sessão, em `src/features/agenda/consultas.ts` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
+
+### RF02 — Lembretes automáticos, sem repetição, com canal trocável
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Textos sem link, só com primeiro nome, dia, horário e clínica | `src/features/lembretes/textos.ts` | `textos.test.ts` |
+| Fila com chave única por lembrete | `src/features/lembretes/fila.ts` | `job.int.test.ts` |
+| Job que cria, reserva e envia; rodar duas vezes não duplica | `src/features/lembretes/job.ts` | `job.int.test.ts` |
+| Rota de cron protegida por segredo | `src/app/api/cron/lembretes/route.ts` | `route.int.test.ts` |
+| Agendadores | `.github/workflows/lembretes.yml`, `scripts/cron.ts` | — |
+| Canal escolhido por `NOTIFICATION_CHANNEL` | `src/features/lembretes/canais/` | `webpush.int.test.ts` |
+| Registro dos envios para a recepção | `src/app/(equipe)/admin/lembretes/page.tsx` | `e2e/admin.spec.ts` |
+
+### RF03 — Histórico de consultas do paciente
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Consultas passadas com data, horário, profissional e situação | `historico` em `src/features/agenda/consultas.ts`, `src/app/(paciente)/historico/page.tsx` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
+
+O histórico não é prontuário: não há campo para anotação clínica.
+
+### Agenda feita pelo admin
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Criar, remarcar e cancelar consulta | `src/features/agenda/consultas.ts`, `src/app/(equipe)/admin/agenda/` | `consultas.int.test.ts`, `e2e/admin.spec.ts` |
+| Recorrência (dias da semana, por N semanas) | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
+| Bloqueio de conflito de profissional e de sala, mesmo com gravações simultâneas | restrição de exclusão em `prisma/migrations/`, `comBloqueioDeConflito` em `consultas.ts` | `conflito.int.test.ts`, `consultas.int.test.ts` |
+| Mudança de situação (realizada, faltou, cancelada) por perfil | `src/features/agenda/status.ts` | `regras.test.ts` |
+| "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
+| Agenda do profissional | `src/app/(equipe)/profissional/agenda/page.tsx` | `e2e/admin.spec.ts` |
+| Cadastros de pacientes, equipe, salas e configurações | `src/features/pacientes/cadastro.ts`, `equipe/`, `salas/`, `configuracoes/` | `cadastros.int.test.ts` |
+
+### Aplicativo instalável (PWA) com Web Push
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Manifest e ícones | `src/app/manifest.ts`, `public/icons/` | `manifest.test.ts`, `e2e/pwa.spec.ts` |
+| Service worker: push, toque na notificação, tela "Sem internet", sem cache | `public/sw.js` | `src/features/lembretes/sw.test.ts`, `e2e/pwa.spec.ts` |
+| Tela "Lembretes no celular" | `src/app/(paciente)/notificacoes/` | `e2e/pwa.spec.ts` |
+| Inscrição do aparelho | `src/app/api/push/inscricao/route.ts`, `src/features/lembretes/inscricao.ts` | `route.int.test.ts` |
+
+## Requisitos não funcionais
+
+### RNF01 — Segurança, minimização de dados e LGPD
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Do paciente só existem nome e celular | `model Patient` em `prisma/schema.prisma` | `cadastros.int.test.ts` |
+| Resposta igual para número cadastrado ou não | `requestOtp` em `src/features/auth/otp.ts` | `otp.int.test.ts`, `e2e/entrada.spec.ts` |
+| Telefone, código e token nunca vão para o log | `maskPhoneForLog` em `src/lib/telefone.ts`, `src/lib/logger.ts` | `telefone.test.ts` |
+| Cabeçalhos de segurança (CSP com nonce, HSTS, sem cache) | `src/proxy.ts` | — |
+| Segredos só em variáveis de ambiente, validadas | `src/lib/env.ts` | — |
+| Auditoria de quem fez o quê, sem telefone | `src/features/auditoria/`, `src/app/(equipe)/admin/auditoria/page.tsx` | `lgpd.int.test.ts`, `e2e/lgpd.spec.ts` |
+| Exportar, encerrar sessões, anonimizar e excluir | `src/features/pacientes/lgpd.ts`, `src/app/(equipe)/admin/pacientes/[id]/` | `lgpd.int.test.ts`, `e2e/lgpd.spec.ts` |
+| Página de privacidade pública, em linguagem simples | `src/app/(paciente)/privacidade/page.tsx` | `e2e/paciente.spec.ts` |
+| Tela "Como saber se é mesmo a clínica?" | `src/app/(paciente)/e-a-clinica/page.tsx` | `e2e/paciente.spec.ts` |
+
+### RNF02 — Acessibilidade (WCAG 2.2 AA) e regras para idosos
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Letra base de 20 px e contraste alto | `src/app/globals.css` | axe em `e2e/` |
+| "Aumentar letra", com três tamanhos lembrados no aparelho | `src/components/AumentarLetra.tsx` | `e2e/paciente.spec.ts` |
+| Botões com pelo menos 56 px de altura, sempre com texto | `src/components/Botao.tsx` | `esperarBotoesGrandes` em `e2e/apoio.ts` |
+| Navegação fixa de quatro itens | `src/components/NavPaciente.tsx` | `e2e/paciente.spec.ts` |
+| Uma ação principal por tela, confirmação em página própria, sem pop-up | `src/app/(paciente)/inicio/nao-vou/`, `inicio/sair/` | `e2e/paciente.spec.ts` |
+| Data por extenso ("Quinta-feira, 20 de novembro, às 14h") | `formatDataPorExtenso` em `src/lib/datas.ts` | `datas.test.ts` |
+| Campo de celular com máscara e teclado numérico | `src/components/CampoTelefone.tsx` | `e2e/entrada.spec.ts` |
+| Nenhuma tela mais larga que 360 px | — | `esperarSemRolagemLateral` em `e2e/apoio.ts` |
+| Todas as telas do paciente e as principais do admin passam no axe | — | `e2e/paciente.spec.ts`, `e2e/admin.spec.ts`, `e2e/entrada.spec.ts`, `e2e/pwa.spec.ts`, `e2e/lgpd.spec.ts` |
+| Formulários funcionam mesmo antes de o JavaScript carregar | Server Actions, `src/proxy.ts` | `e2e/entrada.spec.ts` |
+
+## O que ainda falta para o uso real
+
+- **Provedor de SMS.** `src/features/auth/sms/http.ts` é um stub. Sem ele, paciente só entra em modo de desenvolvimento, com o código no terminal.
+- **Canal definitivo dos lembretes.** Web Push funciona; SMS e WhatsApp são stubs com instruções no próprio arquivo.
+- **Segundo fator para a equipe.** Só existe o ponto de extensão (`secondFactorRequired` em `loginEquipe.ts`).

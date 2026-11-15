@@ -1,0 +1,161 @@
+# SimpleFisio
+
+Agendamento e lembretes para a ala de Fisioterapia da clínica-escola. Feito para pacientes idosos: letra grande, uma ação por tela, nada de link em mensagem e o mínimo de dados guardados (só nome e celular).
+
+- **Paciente:** entra com um código enviado ao celular, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
+- **Profissional:** vê a própria agenda e marca consulta como realizada ou falta.
+- **Admin (recepção):** cadastra pacientes, equipe e salas; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
+
+O desenho completo está em [`docs/superpowers/specs/2026-11-13-simplefisio-design.md`](docs/superpowers/specs/2026-11-13-simplefisio-design.md). A ligação entre cada requisito e o código está em [`docs/requisitos.md`](docs/requisitos.md).
+
+## Rodar no computador
+
+Precisa de Node.js 20.9 ou mais novo (testado no 24), pnpm 9 e Docker.
+
+```bash
+pnpm install
+cp .env.example .env        # depois troque os segredos (veja "Variáveis de ambiente")
+pnpm db:up                  # Postgres 17 na porta 5433
+pnpm db:deploy              # cria as tabelas
+pnpm db:seed                # dados fictícios de demonstração
+pnpm dev                    # http://localhost:3000
+```
+
+Para entrar:
+
+- **Equipe:** `http://localhost:3000/equipe/entrar`, com o e-mail e a senha de `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. Os profissionais do seed (`ana@clinica.local`, `bruno@clinica.local`, `carla@clinica.local`) usam a mesma senha.
+- **Paciente:** `http://localhost:3000/entrar`, com um celular do seed, por exemplo `(62) 90000-0002`. O código de 6 números aparece no terminal do `pnpm dev`. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
+
+Os lembretes saem quando a rota de cron é chamada. Em desenvolvimento, chame à mão ou deixe o agendador rodando em outro terminal:
+
+```bash
+pnpm cron                   # chama a rota a cada 10 minutos
+```
+
+## Variáveis de ambiente
+
+Todas são validadas em `src/lib/env.ts`; o app não sobe se faltar alguma obrigatória.
+
+| Variável | Obrigatória | Para que serve |
+| --- | --- | --- |
+| `DATABASE_URL` | sim | Conexão com o Postgres. |
+| `SESSION_SECRET` | sim | Assina o cookie curto da tela "Quem é você?". Mínimo de 32 caracteres. |
+| `OTP_PEPPER` | sim | Segredo usado no hash do código de entrada. Mínimo de 32 caracteres. |
+| `CRON_SECRET` | sim | Protege a rota `/api/cron/lembretes`. Mínimo de 16 caracteres. |
+| `TRUSTED_PROXY_HOPS` | não (padrão 1) | Quantos proxies seus ficam na frente do app. Vercel, túnel ou nginx: 1. Acesso direto: 0. Usado para limitar tentativas por IP. |
+| `SMS_PROVIDER` | não (padrão `console`) | `console` mostra o código no terminal e se recusa a rodar em produção. `http` é o provedor real, ainda não implementado. |
+| `NOTIFICATION_CHANNEL` | não (padrão `console`) | Canal dos lembretes: `console`, `webpush`, `sms` ou `whatsapp`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | só com `webpush` | Chaves do Web Push. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | só no seed | Primeiro administrador. Senha com 10 caracteres ou mais. |
+
+Gere cada segredo com `openssl rand -base64 48`. O arquivo `.env` nunca vai para o git.
+
+## Trocar o canal dos lembretes
+
+O canal fica em variável de ambiente, e não no painel, para ninguém ativar por engano um canal que ainda não funciona.
+
+| `NOTIFICATION_CHANNEL` | Situação |
+| --- | --- |
+| `console` | Escreve o lembrete no terminal. Para desenvolvimento. |
+| `webpush` | Funciona. Notificação do aplicativo instalado, sem custo. |
+| `sms` | Stub: registra "canal não configurado". Instruções em `src/features/lembretes/canais/sms.ts`. |
+| `whatsapp` | Stub. Instruções em `src/features/lembretes/canais/whatsapp.ts` (API oficial do WhatsApp Business). |
+
+Para ligar o Web Push:
+
+```bash
+pnpm dlx web-push generate-vapid-keys
+```
+
+Coloque as duas chaves em `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`, um contato em `VAPID_SUBJECT` (por exemplo `mailto:recepcao@clinica.exemplo`) e defina `NOTIFICATION_CHANNEL="webpush"`. O paciente ativa em Início → "Lembretes no celular". No iPhone, o aplicativo precisa estar na tela de início (iOS 16.4 ou mais novo). Paciente sem aparelho ativado aparece em destaque em Admin → Lembretes, para a recepção ligar.
+
+Um canal novo é uma classe que implementa `NotificationChannel` (`src/features/lembretes/canais/tipos.ts`) e uma linha em `canais/index.ts`.
+
+## Demonstração no celular (túnel HTTPS)
+
+Instalar o aplicativo e receber push exige HTTPS. Para a apresentação, o app roda no notebook e um túnel gratuito dá o endereço público:
+
+```bash
+pnpm dev
+cloudflared tunnel --url http://localhost:3000
+```
+
+Abra no celular o endereço `https://….trycloudflare.com` que o `cloudflared` mostrar. O código de entrada continua aparecendo no terminal do notebook. Mantenha `TRUSTED_PROXY_HOPS="1"`.
+
+O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimento. Se usar outro serviço de túnel, acrescente o domínio dele em `allowedDevOrigins`.
+
+**Limite desta fase:** o provedor real de SMS ainda é um stub. Uma versão publicada só aceita login de paciente depois que o grupo escolher um provedor e implementar `src/features/auth/sms/http.ts`. A equipe entra normalmente, com e-mail e senha.
+
+## Publicar
+
+### Vercel + Postgres gerenciado
+
+1. Crie o banco (Neon ou Supabase) e copie a URL de conexão.
+2. Crie o projeto na Vercel a partir do repositório e preencha as variáveis de ambiente da tabela acima.
+3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Se quiser o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos; em banco vazio ele cria os dados fictícios, então apague-os antes do uso real.
+4. Configure o agendador (abaixo).
+
+### Docker
+
+A mesma imagem serve para o app e para o agendador. Ao subir, o contêiner aplica as migrations pendentes.
+
+```bash
+docker build -t simplefisio .
+docker run -d --name simplefisio --env-file .env -p 3000:3000 simplefisio
+docker run -d --name simplefisio-cron --env-file .env -e APP_URL=http://<endereço do app>:3000 simplefisio pnpm cron
+```
+
+No `.env` usado pelo contêiner, escreva os valores sem aspas e aponte `DATABASE_URL` para um Postgres que o contêiner alcance (não `localhost`). Coloque um proxy com HTTPS na frente: o cookie de sessão é `secure` em produção.
+
+## Agendador dos lembretes
+
+Os lembretes são criados e enviados quando alguém chama `POST /api/cron/lembretes` com o cabeçalho `Authorization: Bearer <CRON_SECRET>`. A chamada deve acontecer a cada 10 minutos. Rodar duas vezes, ou duas ao mesmo tempo, não duplica mensagem.
+
+| Onde | Como |
+| --- | --- |
+| GitHub Actions (gratuito) | `.github/workflows/lembretes.yml` já está pronto. Cadastre os segredos `APP_URL` e `CRON_SECRET` em Settings → Secrets and variables → Actions. |
+| Docker ou servidor próprio | `pnpm cron` (`scripts/cron.ts`), com `APP_URL` e `CRON_SECRET`. |
+| Vercel Cron | Só no plano pago: o gratuito roda uma vez por dia, o que perde o lembrete de 2 horas antes. Por isso o projeto não traz `vercel.json`. |
+
+Avisos de consulta marcada, remarcada ou cancelada saem logo depois da ação da recepção; se o envio falhar, o agendador reenvia.
+
+## Testes
+
+```bash
+pnpm db:test:prepare        # cria as tabelas no banco simplefisio_test (uma vez, e a cada migration nova)
+pnpm test                   # unidade e integração (Vitest, com Postgres de verdade)
+pnpm test:e2e               # ponta a ponta (Playwright em 360 px, com axe)
+pnpm lint && pnpm typecheck
+```
+
+Os testes usam o arquivo `.env.test`, com `DATABASE_URL` apontando para `simplefisio_test`. O utilitário que esvazia o banco se recusa a rodar em qualquer outro. Na primeira vez, instale o navegador do Playwright com `pnpm exec playwright install chromium`.
+
+## Como o código está organizado
+
+```
+src/features/     regras de negócio, por assunto
+  auth/           código de entrada, sessão, login da equipe, limites de tentativa
+  agenda/         consultas, conflito, recorrência, mudança de situação
+  lembretes/      textos, fila, job e canais de envio
+  pacientes/      cadastro e ferramentas de LGPD
+  auditoria/      registro de quem fez o quê
+src/app/          telas e rotas: (paciente), (equipe), api
+src/components/   componentes de tela
+src/lib/          ambiente, banco, datas, telefone, log
+prisma/           schema, migrations e seed
+e2e/              testes de ponta a ponta
+```
+
+## Decisões que vale conhecer
+
+- **Só nome e celular do paciente.** Nenhum outro dado pessoal é guardado, e o histórico não é prontuário.
+- **Celular não é único.** Um casal pode dividir o número; depois do código aparece "Quem é você?".
+- **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
+- **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
+- **Conflito de horário garantido pelo banco.** Uma restrição de exclusão no Postgres impede duas consultas sobrepostas do mesmo profissional ou da mesma sala, mesmo com duas gravações ao mesmo tempo.
+- **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
+- **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.
+- **"Não vou poder ir" não cancela.** Destaca a consulta no painel e a recepção decide.
+- **"Sair" não desliga os lembretes.** O aparelho continua recebendo até o admin usar "Encerrar sessões", que também remove os aparelhos.
+- **Service worker sem cache.** Nenhuma página com dados de paciente fica guardada no aparelho.
+- **Fuso fixo** `America/Sao_Paulo`; o banco guarda em UTC.
