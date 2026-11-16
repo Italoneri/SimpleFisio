@@ -11,6 +11,8 @@ const envSeed = z
   .object({
     SEED_ADMIN_EMAIL: z.email(),
     SEED_ADMIN_PASSWORD: z.string().min(10),
+    // Sem isto o seed cria só as configurações e o admin: é o que se quer em produção.
+    SEED_DEMO: z.enum(["true", "false"]).default("false"),
   })
   .parse(process.env);
 
@@ -146,6 +148,10 @@ async function main(): Promise<void> {
   await garantirConfiguracoes();
   const admin = await garantirAdmin(passwordHash);
 
+  if (envSeed.SEED_DEMO !== "true") {
+    console.log(`Seed concluído: configurações e admin ${envSeed.SEED_ADMIN_EMAIL}. Sem dados de demonstração (SEED_DEMO).`);
+    return;
+  }
   if ((await db.patient.count()) > 0) {
     console.log("Já existem pacientes no banco: dados de demonstração não foram recriados.");
     return;

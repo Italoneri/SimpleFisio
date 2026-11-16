@@ -1,5 +1,5 @@
 import { registrarAuditoria } from "@/features/auditoria/registrar";
-import { chaveEvento, chaveSerie, enfileirarAviso } from "@/features/lembretes/fila";
+import { chaveEvento, chaveRemarcacao, chaveSerie, enfileirarAviso } from "@/features/lembretes/fila";
 import { formatDiaEMes, somarMinutos } from "@/lib/datas";
 import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -276,6 +276,8 @@ export async function remarcarConsulta(
   const atual = await db.appointment.findUnique({ where: { id } });
   if (!atual) return NAO_ENCONTRADA;
   if (!estaAtiva(atual)) return TRANSICAO_INVALIDA;
+  // Mesmo horário (botão tocado duas vezes): nada muda e o paciente não recebe aviso repetido.
+  if (atual.startsAt.getTime() === novoInicio.getTime()) return ok(atual);
 
   const duracaoMs = atual.endsAt.getTime() - atual.startsAt.getTime();
   const intervalo = { startsAt: novoInicio, endsAt: new Date(novoInicio.getTime() + duracaoMs) };
@@ -300,7 +302,7 @@ export async function remarcarConsulta(
       if (novoInicio > agora) {
         await enfileirarAviso(tx, {
           kind: "REMARCADA",
-          dedupeKey: chaveEvento(id, "REMARCADA", novoInicio),
+          dedupeKey: chaveRemarcacao(id, novoInicio, agora),
           patientId: consulta.patientId,
           appointmentId: id,
           scheduledFor: agora,

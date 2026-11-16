@@ -17,7 +17,7 @@ pnpm install
 cp .env.example .env        # depois troque os segredos (veja "Variáveis de ambiente")
 pnpm db:up                  # Postgres 17 na porta 5433
 pnpm db:deploy              # cria as tabelas
-pnpm db:seed                # dados fictícios de demonstração
+pnpm db:seed                # admin + dados fictícios (com SEED_DEMO="true" no .env)
 pnpm dev                    # http://localhost:3000
 ```
 
@@ -47,6 +47,7 @@ Todas são validadas em `src/lib/env.ts`; o app não sobe se faltar alguma obrig
 | `NOTIFICATION_CHANNEL` | não (padrão `console`) | Canal dos lembretes: `console`, `webpush`, `sms` ou `whatsapp`. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | só com `webpush` | Chaves do Web Push. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | só no seed | Primeiro administrador. Senha com 10 caracteres ou mais. |
+| `SEED_DEMO` | não (padrão `false`) | `true` faz o seed criar também pacientes, profissionais e consultas fictícios. Nunca em produção: os profissionais fictícios usam a senha do admin. |
 
 Gere cada segredo com `openssl rand -base64 48`. O arquivo `.env` nunca vai para o git.
 
@@ -56,7 +57,7 @@ O canal fica em variável de ambiente, e não no painel, para ninguém ativar po
 
 | `NOTIFICATION_CHANNEL` | Situação |
 | --- | --- |
-| `console` | Escreve o lembrete no terminal. Para desenvolvimento. |
+| `console` | Escreve o lembrete no terminal. Para desenvolvimento; em produção recusa o envio e o lembrete aparece como "Falhou". |
 | `webpush` | Funciona. Notificação do aplicativo instalado, sem custo. |
 | `sms` | Stub: registra "canal não configurado". Instruções em `src/features/lembretes/canais/sms.ts`. |
 | `whatsapp` | Stub. Instruções em `src/features/lembretes/canais/whatsapp.ts` (API oficial do WhatsApp Business). |
@@ -92,7 +93,7 @@ O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimen
 
 1. Crie o banco (Neon ou Supabase) e copie a URL de conexão.
 2. Crie o projeto na Vercel a partir do repositório e preencha as variáveis de ambiente da tabela acima.
-3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Se quiser o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos; em banco vazio ele cria os dados fictícios, então apague-os antes do uso real.
+3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Para criar o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos e `SEED_DEMO="false"`: assim ele cria só as configurações e o admin, sem pacientes nem profissionais fictícios.
 4. Configure o agendador (abaixo).
 
 ### Docker

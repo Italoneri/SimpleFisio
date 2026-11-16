@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatPhoneDisplay, mascararTelefone, maskPhoneForLog, parsePhoneBR } from "./telefone";
+import {
+  formatPhoneDisplay,
+  mascararTelefone,
+  maskPhoneForLog,
+  parseClinicPhoneBR,
+  parsePhoneBR,
+} from "./telefone";
 
 describe("parsePhoneBR", () => {
   it.each([
@@ -55,5 +61,58 @@ describe("mascararTelefone", () => {
     ["62 abc 9", "(62) 9"],
   ])("formata %j como %j", (digitado, esperado) => {
     expect(mascararTelefone(digitado)).toBe(esperado);
+  });
+});
+
+describe("mascararTelefone com o número digitado de outros jeitos", () => {
+  it.each([
+    ["062999991234", "(62) 99999-1234"],
+    ["+55 (62) 99999-1234", "(62) 99999-1234"],
+    ["5562999991234", "(62) 99999-1234"],
+    ["0", ""],
+    ["06", "(6"],
+    ["55999991234", "(55) 99999-1234"],
+  ])("formata %j como %j", (digitado, esperado) => {
+    expect(mascararTelefone(digitado)).toBe(esperado);
+  });
+
+  it.each(["062999991234", "+55 (62) 99999-1234", "5562999991234"])(
+    "o que a máscara mostra para %j continua sendo aceito na entrada",
+    (digitado) => {
+      expect(parsePhoneBR(mascararTelefone(digitado))).toEqual({ ok: true, value: "+5562999991234" });
+    },
+  );
+
+  it.each([
+    ["623", "(62) 3"],
+    ["623946", "(62) 3946"],
+    ["6239461000", "(62) 3946-1000"],
+    ["62394610009", "(62) 3946-1000"],
+  ])("formata o telefone fixo %j como %j", (digitado, esperado) => {
+    expect(mascararTelefone(digitado)).toBe(esperado);
+  });
+});
+
+describe("parseClinicPhoneBR", () => {
+  it.each([
+    ["(62) 3946-1000", "+556239461000"],
+    ["062 3946 1000", "+556239461000"],
+    ["+55 62 3946-1000", "+556239461000"],
+    ["(62) 99999-1234", "+5562999991234"],
+  ])("aceita %s, fixo ou celular", (input, expected) => {
+    expect(parseClinicPhoneBR(input)).toEqual({ ok: true, value: expected });
+  });
+
+  it.each([
+    ["3946-1000", "incompleto"],
+    ["", "incompleto"],
+    ["(62) 1946-1000", "invalido"],
+    ["(02) 3946-1000", "invalido"],
+  ])("recusa %s como %s", (input, expected) => {
+    expect(parseClinicPhoneBR(input)).toEqual({ ok: false, error: expected });
+  });
+
+  it("mostra o telefone fixo como as pessoas costumam ler", () => {
+    expect(formatPhoneDisplay("+556239461000")).toBe("(62) 3946-1000");
   });
 });

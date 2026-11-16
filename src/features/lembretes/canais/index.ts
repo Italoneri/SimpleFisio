@@ -6,7 +6,7 @@ import { WebPushChannel } from "./webpush";
 import { WhatsAppChannel } from "./whatsapp";
 
 const CANAIS: Record<NomeDoCanal, () => NotificationChannel> = {
-  console: () => new ConsoleChannel(),
+  console: () => new ConsoleChannel(env.NODE_ENV),
   webpush: () => new WebPushChannel(),
   sms: () => new SmsChannel(),
   whatsapp: () => new WhatsAppChannel(),

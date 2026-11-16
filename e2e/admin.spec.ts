@@ -141,6 +141,20 @@ test.describe("painel do admin", () => {
     await esperarSemRolagemLateral(page);
   });
 
+  test("aceita telefone fixo como número oficial da clínica e mostra ao paciente", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/configuracoes");
+    const campo = page.getByLabel("Telefone oficial");
+    await campo.fill("");
+    await campo.pressSequentially("6239461000");
+    await expect(campo).toHaveValue("(62) 3946-1000");
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("status")).toContainText("Configurações salvas");
+
+    await page.goto("/e-a-clinica");
+    await expect(page.getByText("(62) 3946-1000")).toBeVisible();
+  });
+
   test("telas principais do admin passam no axe", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await agendar(page, {

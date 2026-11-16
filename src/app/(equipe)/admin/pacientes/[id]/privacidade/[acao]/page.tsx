@@ -30,7 +30,8 @@ const CONFIRMACOES: Record<string, Confirmacao> = {
     explicacao: [
       "Use quando o paciente perdeu o celular ou entrou no aplicativo em um aparelho que não é dele.",
       "O aplicativo sai da conta em todos os aparelhos, e esses aparelhos param de receber os lembretes. O cadastro e as consultas continuam iguais.",
-      "Para voltar a usar, o paciente entra de novo com o código e ativa os lembretes outra vez.",
+      "Quem divide o mesmo celular com o paciente também sai da conta.",
+      "Para voltar a usar, cada um entra de novo com o código; o paciente ativa os lembretes outra vez.",
     ],
     botao: "Encerrar sessões",
     enviando: "Encerrando…",

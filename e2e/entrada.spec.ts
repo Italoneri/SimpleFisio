@@ -43,6 +43,18 @@ test.describe("entrada do paciente", () => {
     await expect(campo).toHaveAttribute("inputmode", "numeric");
   });
 
+  for (const digitado of ["062900000002", "+55 (62) 90000-0002", "5562900000002"]) {
+    test(`aceita o celular digitado como ${digitado}`, async ({ page }) => {
+      await page.goto("/entrar");
+      const campo = page.getByLabel("Número do celular com DDD");
+      await campo.pressSequentially(digitado);
+
+      await expect(campo).toHaveValue("(62) 90000-0002");
+      await page.getByRole("button", { name: "Receber código" }).click();
+      await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
+    });
+  }
+
   test("explica o que fazer quando o número está incompleto", async ({ page }) => {
     await page.goto("/entrar");
     await page.getByLabel("Número do celular com DDD").fill("90000-0002");

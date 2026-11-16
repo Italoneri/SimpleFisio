@@ -187,6 +187,16 @@ describe("LGPD", () => {
       expect(await db.pushSubscription.count({ where: { patientId: joseId } })).toBe(1);
     });
 
+    it("derruba também a sessão de quem divide o mesmo celular, que poderia trocar de pessoa sem código", async () => {
+      const conjugeId = await cadastrar("João das Dores", TELEFONE);
+      const { token } = await createPatientSession(conjugeId, TELEFONE, AGORA);
+
+      const resultado = await encerrarSessoes(admin, mariaId);
+
+      expect(resultado).toEqual({ ok: true, value: { sessoes: 1, aparelhos: 0 } });
+      expect(await resolveSession(token, AGORA)).toBeNull();
+    });
+
     it("mantém o cadastro e as consultas", async () => {
       const consulta = await marcar(mariaId, AMANHA);
 

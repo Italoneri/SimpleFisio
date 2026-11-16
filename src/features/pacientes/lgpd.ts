@@ -37,8 +37,14 @@ function auditar(tx: Tx, { actor, id, action, details }: Auditavel): Promise<voi
 }
 
 /** Sessões e aparelhos inscritos: tudo o que deixa alguém ver ou receber dados do paciente. */
-async function removerAcessos(tx: Tx, patientId: string): Promise<{ sessoes: number; aparelhos: number }> {
-  const sessoes = await tx.session.deleteMany({ where: { patientId } });
+async function removerAcessos(
+  tx: Tx,
+  patientId: string,
+  celularCompartilhado: string | null = null,
+): Promise<{ sessoes: number; aparelhos: number }> {
+  // Sessão de outra pessoa no mesmo celular pode "Trocar de pessoa" sem novo código; cai junto.
+  const doMesmoCelular = celularCompartilhado ? [{ verifiedPhone: celularCompartilhado }] : [];
+  const sessoes = await tx.session.deleteMany({ where: { OR: [{ patientId }, ...doMesmoCelular] } });
   const aparelhos = await tx.pushSubscription.deleteMany({ where: { patientId } });
   return { sessoes: sessoes.count, aparelhos: aparelhos.count };
 }
@@ -103,10 +109,10 @@ export async function encerrarSessoes(
   if (actor.role !== "ADMIN") return err("proibido");
 
   return db.$transaction(async (tx) => {
-    const paciente = await tx.patient.findFirst({ where: { id, anonymizedAt: null }, select: { id: true } });
+    const paciente = await tx.patient.findFirst({ where: { id, anonymizedAt: null }, select: { phone: true } });
     if (!paciente) return err("nao_encontrado");
 
-    const removidos = await removerAcessos(tx, id);
+    const removidos = await removerAcessos(tx, id, paciente.phone);
     await auditar(tx, { actor, id, action: "paciente.encerrar_sessoes", details: removidos });
     return ok(removidos);
   });

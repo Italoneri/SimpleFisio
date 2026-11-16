@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireStaff } from "@/features/auth/http";
 import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
-import { parsePhoneBR } from "@/lib/telefone";
+import { parseClinicPhoneBR, parsePhoneBR } from "@/lib/telefone";
 import { atualizarClinica } from "./atualizar";
 
 const MINUTOS_POR_HORA = 60;
@@ -42,10 +42,12 @@ export async function atualizarClinicaAction(
   });
   if (!dados.success) return { erro: primeiroErro(dados.error) };
 
-  const telefone = parsePhoneBR(texto(formData, "telefone"));
+  const telefone = parseClinicPhoneBR(texto(formData, "telefone"));
   const whatsapp = parsePhoneBR(texto(formData, "whatsapp"));
   if (!telefone.ok || !whatsapp.ok) {
-    return { erro: "Confira os números oficiais: DDD e celular, por exemplo (62) 99999-1234." };
+    return {
+      erro: "Confira os números oficiais, com DDD. O telefone pode ser fixo ou celular; o WhatsApp precisa ser celular.",
+    };
   }
   const antecedencias = lerAntecedencias(texto(formData, "antecedencias"));
   if (!antecedencias) {

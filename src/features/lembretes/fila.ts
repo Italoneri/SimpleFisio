@@ -10,6 +10,13 @@ export const chaveLembrete = (appointmentId: string, offsetMin: number, startsAt
 export const chaveEvento = (appointmentId: string, kind: ReminderKind, startsAt: Date): string =>
   `${appointmentId}:${kind}:${startsAt.toISOString()}`;
 
+/**
+ * Remarcação leva também o momento da ação: se a consulta vai de A para B, volta para A e vai
+ * de novo para B, a última ida para B precisa de aviso próprio, senão o paciente fica com A.
+ */
+export const chaveRemarcacao = (appointmentId: string, novoInicio: Date, remarcadaEm: Date): string =>
+  `${chaveEvento(appointmentId, "REMARCADA", novoInicio)}:${remarcadaEm.toISOString()}`;
+
 export const chaveSerie = (seriesId: string, kind: ReminderKind, quando: Date): string =>
   `${seriesId}:${kind}:${quando.toISOString()}`;
 
