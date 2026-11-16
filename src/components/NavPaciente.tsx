@@ -12,8 +12,9 @@ const ITENS = [
 ] as const;
 
 // 2.8rem = 56px com a letra base: o mínimo de toque do RNF02, sem o menu tomar a tela do cartão da consulta.
+// O menu fica sempre no tamanho base (--escala-do-menu, em globals.css), mesmo com "Aumentar letra" ligado.
 const BASE =
-  "flex min-h-[2.8rem] items-center justify-center rounded-xl border-2 px-2 py-1 text-center text-base font-bold leading-tight no-underline";
+  "flex min-h-[calc(2.8rem*var(--escala-do-menu))] items-center justify-center rounded-xl border-2 px-2 py-1 text-center text-[calc(1rem*var(--escala-do-menu))] font-bold leading-tight no-underline";
 const ATUAL = "border-primaria-forte bg-primaria text-white";
 const OUTRO = "border-primaria-forte bg-superficie text-primaria-forte";
 

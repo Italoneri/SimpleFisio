@@ -24,15 +24,21 @@
 /*
  * Letra base de 20px (125% do padrão do navegador), respeitando o tamanho que a pessoa
  * já configurou no aparelho. O botão "Aumentar letra" troca o atributo data-letra.
+ *
+ * --escala-do-menu desfaz o aumento (125 ÷ tamanho escolhido) só no menu fixo do paciente:
+ * com a letra maior ele passava de um terço da tela e escondia o cartão da consulta.
  */
 html {
   font-size: 125%;
+  --escala-do-menu: 1;
 }
 html[data-letra="grande"] {
   font-size: 143.75%;
+  --escala-do-menu: 0.8696;
 }
 html[data-letra="maior"] {
   font-size: 162.5%;
+  --escala-do-menu: 0.7692;
 }
 
 body {

@@ -28,7 +28,7 @@ function CartaoDaConsulta({ consulta }: { consulta: Proxima }) {
       <h2 id="proxima" className="text-lg font-bold text-primaria-forte">
         Sua próxima consulta
       </h2>
-      <p className="mt-1 text-2xl leading-snug font-bold">
+      <p className="mt-1 text-2xl leading-snug font-bold wrap-break-word">
         {formatDataPorExtenso(consulta.startsAt)}, com {consulta.professional.displayName}
       </p>
     </section>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Campo } from "@/components/Campo";
+import { Campo, CLASSES_CAMPO } from "@/components/Campo";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requireStaff } from "@/features/auth/http";
@@ -38,13 +38,25 @@ export default async function PaginaConfiguracoes() {
           rotulo="WhatsApp oficial (botão “Falar no WhatsApp”)"
           valorInicial={semDdi(clinica.officialWhatsapp)}
         />
-        <Campo
-          name="mensagemWhatsapp"
-          rotulo="Mensagem inicial do WhatsApp"
-          ajuda="Texto que já vem escrito quando o paciente abre a conversa."
-          defaultValue={clinica.whatsappGreeting}
-          required
-        />
+        {/* Área de texto e não campo de uma linha: no celular a frase inteira não cabia e ficava cortada. */}
+        <div className="flex flex-col gap-2">
+          <label htmlFor="mensagemWhatsapp" className="text-lg font-bold">
+            Mensagem inicial do WhatsApp
+          </label>
+          <p id="mensagemWhatsapp-ajuda" className="text-base text-texto-suave">
+            Texto que já vem escrito quando o paciente abre a conversa.
+          </p>
+          <textarea
+            id="mensagemWhatsapp"
+            name="mensagemWhatsapp"
+            aria-describedby="mensagemWhatsapp-ajuda"
+            rows={3}
+            maxLength={200}
+            defaultValue={clinica.whatsappGreeting}
+            required
+            className={CLASSES_CAMPO}
+          />
+        </div>
         <Campo
           name="antecedencias"
           rotulo="Antecedência dos lembretes, em horas"
