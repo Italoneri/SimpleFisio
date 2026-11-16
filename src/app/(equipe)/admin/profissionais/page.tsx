@@ -54,7 +54,7 @@ export default async function PaginaProfissionais() {
           Contas ({usuarios.length})
         </h2>
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[40rem] border-collapse">
+          <table className="tabela-empilhada w-full border-collapse sm:min-w-[40rem]">
             <caption className="sr-only">Contas da equipe</caption>
             <thead>
               <tr>
@@ -71,9 +71,9 @@ export default async function PaginaProfissionais() {
                   <th scope="row" className={`${CELULA} font-bold`}>
                     {usuario.name}
                   </th>
-                  <td className={CELULA}>{usuario.email}</td>
-                  <td className={CELULA}>{ROTULO_DO_PERFIL[usuario.role]}</td>
-                  <td className={CELULA}>{usuario.active ? "Ativa" : "Desativada"}</td>
+                  <td data-rotulo="E-mail" className={CELULA}>{usuario.email}</td>
+                  <td data-rotulo="Perfil" className={CELULA}>{ROTULO_DO_PERFIL[usuario.role]}</td>
+                  <td data-rotulo="Situação" className={CELULA}>{usuario.active ? "Ativa" : "Desativada"}</td>
                   <td className={CELULA}>
                     <Link href={`/admin/profissionais/${usuario.id}`} className={classesBotaoPequeno("secundario")}>
                       Abrir<span className="sr-only">: {usuario.name}</span>

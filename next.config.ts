@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // Cache Components fica desligado de propósito: toda página mostra dados de uma pessoa
   // e a CSP com nonce (src/proxy.ts) exige renderização a cada requisição.
   poweredByHeader: false,
+  // O indicador de desenvolvimento do Next usa estilo embutido, que a CSP bloqueia: ele vira uma
+  // caixa cinza por cima do nome da clínica na demonstração pelo túnel.
+  devIndicators: false,
   // Demonstração pelo túnel HTTPS (README): em desenvolvimento o Next só aceita pedidos de
   // "localhost", então o endereço do Cloudflare Tunnel precisa estar liberado.
   allowedDevOrigins: ["*.trycloudflare.com"],

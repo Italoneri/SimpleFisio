@@ -31,7 +31,7 @@ export async function AgendaDaEquipe({ caminho, perfil, dia, visao, professional
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Período da agenda" className="flex flex-wrap gap-2">
+      <nav aria-label="Período da agenda" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Link href={link(periodo.anterior)} className={classesBotaoPequeno()}>
           ← {visao === "dia" ? "Dia anterior" : "Semana anterior"}
         </Link>

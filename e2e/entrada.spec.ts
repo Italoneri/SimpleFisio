@@ -147,3 +147,16 @@ test.describe("formulário enviado antes de o JavaScript carregar", () => {
     await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
   });
 });
+
+test.describe("endereço que não existe", () => {
+  test("explica em português e oferece voltar para o início", async ({ page }) => {
+    const resposta = await page.goto("/endereco-que-nao-existe");
+
+    expect(resposta?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarBotoesGrandes(page);
+    await page.getByRole("link", { name: "Voltar para o início" }).click();
+    await expect(page).toHaveURL(/\/entrar$/);
+  });
+});

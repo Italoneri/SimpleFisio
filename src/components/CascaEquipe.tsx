@@ -1,22 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { sair } from "@/features/auth/actions";
 import { classesBotaoPequeno } from "./Botao";
-
-type Item = { href: string; rotulo: string };
-
-const MENU: Record<"ADMIN" | "PROFISSIONAL", Item[]> = {
-  ADMIN: [
-    { href: "/admin/agenda", rotulo: "Agenda" },
-    { href: "/admin/pacientes", rotulo: "Pacientes" },
-    { href: "/admin/profissionais", rotulo: "Profissionais" },
-    { href: "/admin/salas", rotulo: "Salas" },
-    { href: "/admin/lembretes", rotulo: "Lembretes" },
-    { href: "/admin/auditoria", rotulo: "Auditoria" },
-    { href: "/admin/configuracoes", rotulo: "Configurações" },
-  ],
-  PROFISSIONAL: [{ href: "/profissional/agenda", rotulo: "Minha agenda" }],
-};
+import { NavEquipe } from "./NavEquipe";
 
 type CascaEquipeProps = { perfil: "ADMIN" | "PROFISSIONAL"; nome: string; children: ReactNode };
 
@@ -34,17 +19,7 @@ export function CascaEquipe({ perfil, nome, children }: CascaEquipeProps) {
             </button>
           </form>
         </div>
-        <nav aria-label="Menu da equipe">
-          <ul className="flex flex-wrap gap-2">
-            {MENU[perfil].map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} className={classesBotaoPequeno("secundario")}>
-                  {item.rotulo}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <NavEquipe perfil={perfil} />
       </header>
       <main className="flex flex-1 flex-col gap-6">{children}</main>
     </div>

@@ -54,7 +54,7 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
             Excluir de vez
           </Link>
         </p>
-        <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline">
+        <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
           Voltar para pacientes
         </Link>
       </div>
@@ -97,7 +97,7 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
         </ul>
       </section>
 
-      <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline">
+      <Link href="/admin/pacientes" className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Voltar para pacientes
       </Link>
     </div>

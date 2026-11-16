@@ -36,7 +36,7 @@ export default async function PaginaAuditoria({ searchParams }: PageProps<"/admi
         <p>Nenhum registro ainda.</p>
       ) : (
         <AreaRolavel rotulo="Registro de auditoria">
-          <table className="w-full min-w-[46rem] border-collapse">
+          <table className="tabela-empilhada w-full border-collapse sm:min-w-[46rem]">
             <caption className="sr-only">Registro de auditoria</caption>
             <thead>
               <tr>
@@ -53,12 +53,12 @@ export default async function PaginaAuditoria({ searchParams }: PageProps<"/admi
                   <th scope="row" className={`${CELULA} font-bold whitespace-nowrap`}>
                     {quando(linha.createdAt)}
                   </th>
-                  <td className={CELULA}>{linha.actor?.name ?? "Conta removida"}</td>
-                  <td className={CELULA}>{ROTULO_DA_ACAO[linha.action] ?? linha.action}</td>
-                  <td className={`${CELULA} break-all`}>
+                  <td data-rotulo="Quem" className={CELULA}>{linha.actor?.name ?? "Conta removida"}</td>
+                  <td data-rotulo="O que fez" className={CELULA}>{ROTULO_DA_ACAO[linha.action] ?? linha.action}</td>
+                  <td data-rotulo="Registro" className={`${CELULA} break-all`}>
                     {ROTULO_DA_ENTIDADE[linha.entityType] ?? linha.entityType} {linha.entityId}
                   </td>
-                  <td className={CELULA}>{descrever(linha.details)}</td>
+                  <td data-rotulo="Detalhes" className={CELULA}>{descrever(linha.details)}</td>
                 </tr>
               ))}
             </tbody>

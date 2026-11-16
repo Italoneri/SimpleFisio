@@ -24,13 +24,13 @@ export default async function PaginaEntrar() {
       <FormularioTelefone />
 
       <nav aria-label="Outras opções" className="flex flex-col gap-4 text-lg">
-        <Link href="/e-a-clinica" className="font-bold text-primaria-forte underline">
+        <Link href="/e-a-clinica" className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
           Como saber se é mesmo a clínica?
         </Link>
-        <Link href="/privacidade" className="font-bold text-primaria-forte underline">
+        <Link href="/privacidade" className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
           Quais dados a clínica guarda?
         </Link>
-        <Link href="/equipe/entrar" className="text-texto-suave underline">
+        <Link href="/equipe/entrar" className="text-texto-suave underline inline-flex min-h-11 items-center">
           Sou da equipe da clínica
         </Link>
       </nav>

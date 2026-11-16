@@ -27,10 +27,10 @@ export default async function PaginaFalar() {
         WhatsApp da clínica: <strong>{formatPhoneDisplay(clinica.officialWhatsapp)}</strong>
       </p>
 
-      <Link href="/e-a-clinica" className="text-lg font-bold text-primaria-forte underline">
+      <Link href="/e-a-clinica" className="text-lg font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Como saber se é mesmo a clínica?
       </Link>
-      <Link href="/privacidade" className="text-lg font-bold text-primaria-forte underline">
+      <Link href="/privacidade" className="text-lg font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Quais dados a clínica guarda?
       </Link>
     </CascaPaciente>

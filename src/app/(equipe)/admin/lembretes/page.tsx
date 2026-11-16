@@ -72,7 +72,7 @@ export default async function PaginaLembretes({ searchParams }: PageProps<"/admi
         <p>Nenhum lembrete registrado.</p>
       ) : (
         <AreaRolavel rotulo="Registro de envio dos lembretes">
-          <table className="w-full min-w-[46rem] border-collapse">
+          <table className="tabela-empilhada w-full border-collapse sm:min-w-[46rem]">
             <caption className="sr-only">Registro de envio dos lembretes</caption>
             <thead>
               <tr>
@@ -91,16 +91,16 @@ export default async function PaginaLembretes({ searchParams }: PageProps<"/admi
                     <th scope="row" className={`${CELULA} font-bold`}>
                       {lembrete.patient.name ? primeiroNome(lembrete.patient.name) : "Paciente removido"}
                     </th>
-                    <td className={CELULA}>{ROTULO_DO_TIPO[lembrete.kind]}</td>
-                    <td className={`${CELULA} whitespace-nowrap`}>{quando(lembrete.scheduledFor)}</td>
-                    <td className={`${CELULA} whitespace-nowrap`}>
+                    <td data-rotulo="Tipo" className={CELULA}>{ROTULO_DO_TIPO[lembrete.kind]}</td>
+                    <td data-rotulo="Previsto para" className={`${CELULA} whitespace-nowrap`}>{quando(lembrete.scheduledFor)}</td>
+                    <td data-rotulo="Enviado em" className={`${CELULA} whitespace-nowrap`}>
                       {lembrete.sentAt ? quando(lembrete.sentAt) : "—"}
                     </td>
-                    <td className={CELULA}>{lembrete.channel ? NOME_DO_CANAL[lembrete.channel] : "—"}</td>
-                    <td className={`${CELULA} ${semDestino ? "font-bold text-perigo" : ""}`}>
+                    <td data-rotulo="Canal" className={CELULA}>{lembrete.channel ? NOME_DO_CANAL[lembrete.channel] : "—"}</td>
+                    <td data-rotulo="Situação" className={`${CELULA} ${semDestino ? "font-bold text-perigo" : ""}`}>
                       {ROTULO_DO_ENVIO[lembrete.status]}
                     </td>
-                    <td className={CELULA}>{lembrete.error ?? "—"}</td>
+                    <td data-rotulo="Detalhe" className={CELULA}>{lembrete.error ?? "—"}</td>
                   </tr>
                 );
               })}

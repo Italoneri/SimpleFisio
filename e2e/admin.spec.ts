@@ -6,6 +6,7 @@ import {
   entrarComoPaciente,
   esperarSemRolagemLateral,
   esperarSemViolacoesDeAcessibilidade,
+  esperarTabelasSemRolagem,
   prepararBanco,
   type Cenario,
 } from "./apoio";
@@ -165,6 +166,7 @@ test.describe("painel do admin", () => {
     });
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarSemRolagemLateral(page);
+    await esperarTabelasSemRolagem(page);
 
     const rotas = [
       "/admin/agenda/nova",
@@ -180,6 +182,7 @@ test.describe("painel do admin", () => {
       await page.goto(rota);
       await esperarSemViolacoesDeAcessibilidade(page);
       await esperarSemRolagemLateral(page);
+      await esperarTabelasSemRolagem(page);
     }
   });
 });

@@ -57,7 +57,7 @@ export function TabelaDeConsultas({ consultas, perfil, legenda, agora }: TabelaD
 
   return (
     <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[44rem] border-collapse">
+      <table className="tabela-empilhada w-full border-collapse sm:min-w-[44rem]">
         <caption className="sr-only">{legenda}</caption>
         <thead>
           <tr>
@@ -78,11 +78,11 @@ export function TabelaDeConsultas({ consultas, perfil, legenda, agora }: TabelaD
                 <th scope="row" className={`${CELULA} whitespace-nowrap font-bold`}>
                   {formatHora(consulta.startsAt)}
                 </th>
-                <td className={CELULA}>{consulta.patient.name ?? "Paciente removido"}</td>
-                <td className={CELULA}>{consulta.professional.name}</td>
-                <td className={CELULA}>{consulta.room?.name ?? "—"}</td>
-                <td className={CELULA}>{ROTULO_DO_STATUS[consulta.status]}</td>
-                <td className={`${CELULA} ${naoVai ? "font-bold text-perigo" : ""}`}>
+                <td data-rotulo="Paciente" className={CELULA}>{consulta.patient.name ?? "Paciente removido"}</td>
+                <td data-rotulo="Profissional" className={CELULA}>{consulta.professional.name}</td>
+                <td data-rotulo="Sala" className={CELULA}>{consulta.room?.name ?? "—"}</td>
+                <td data-rotulo="Situação" className={CELULA}>{ROTULO_DO_STATUS[consulta.status]}</td>
+                <td data-rotulo="Resposta do paciente" className={`${CELULA} ${naoVai ? "font-bold text-perigo" : ""}`}>
                   {consulta.patientResponse ? ROTULO_DA_RESPOSTA[consulta.patientResponse] : "Sem resposta"}
                 </td>
                 <td className={CELULA}>

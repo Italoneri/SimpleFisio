@@ -69,7 +69,7 @@ export default async function PaginaConsulta({ params }: PageProps<"/admin/agend
         <p>Esta consulta não pode mais ser remarcada nem cancelada.</p>
       )}
 
-      <Link href={`/admin/agenda?dia=${dia}`} className="font-bold text-primaria-forte underline">
+      <Link href={`/admin/agenda?dia=${dia}`} className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Voltar para a agenda
       </Link>
     </div>

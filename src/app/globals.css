@@ -48,6 +48,50 @@ body {
   border-radius: 0.25rem;
 }
 
+/*
+ * Tabelas da equipe em telas estreitas: cada linha vira um cartão e o nome da coluna aparece
+ * antes do valor, para ninguém precisar arrastar a tabela de lado no celular.
+ * Fica fora das camadas do Tailwind de propósito, para valer sobre as classes das células.
+ */
+@media (width < 40rem) {
+  .tabela-empilhada,
+  .tabela-empilhada tr,
+  .tabela-empilhada th,
+  .tabela-empilhada td {
+    display: block;
+  }
+  .tabela-empilhada thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tabela-empilhada tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .tabela-empilhada tbody tr {
+    border: 2px solid var(--color-borda);
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .tabela-empilhada tbody :is(th, td) {
+    border: 0;
+    padding: 0.25rem 0;
+    white-space: normal;
+  }
+  .tabela-empilhada tbody th {
+    font-size: 1rem;
+  }
+  .tabela-empilhada td[data-rotulo]::before {
+    content: attr(data-rotulo) ": ";
+    font-weight: 700;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

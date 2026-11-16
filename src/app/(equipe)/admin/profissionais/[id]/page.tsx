@@ -63,7 +63,7 @@ export default async function PaginaUsuario({ params }: PageProps<"/admin/profis
         </FormularioDeAcao>
       </section>
 
-      <Link href="/admin/profissionais" className="font-bold text-primaria-forte underline">
+      <Link href="/admin/profissionais" className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Voltar para profissionais
       </Link>
     </div>

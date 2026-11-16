@@ -94,7 +94,7 @@ export default async function PaginaConfirmarPrivacidade({
         <input type="hidden" name="id" value={paciente.id} />
       </FormularioDeAcao>
 
-      <Link href={`/admin/pacientes/${paciente.id}`} className="font-bold text-primaria-forte underline">
+      <Link href={`/admin/pacientes/${paciente.id}`} className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Não fazer isso e voltar
       </Link>
     </div>

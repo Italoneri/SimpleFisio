@@ -47,7 +47,7 @@ export default async function PaginaCancelar({ params }: PageProps<"/admin/agend
         </FormularioDeAcao>
       ) : null}
 
-      <Link href={`/admin/agenda/${consulta.id}`} className="font-bold text-primaria-forte underline">
+      <Link href={`/admin/agenda/${consulta.id}`} className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Não cancelar e voltar
       </Link>
     </div>

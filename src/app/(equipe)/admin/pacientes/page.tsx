@@ -67,7 +67,7 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
           <p>Nenhum paciente encontrado.</p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[32rem] border-collapse">
+            <table className="tabela-empilhada w-full border-collapse sm:min-w-[32rem]">
               <caption className="sr-only">Pacientes cadastrados</caption>
               <thead>
                 <tr>
@@ -88,7 +88,7 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
                     <th scope="row" className={`${CELULA} font-bold`}>
                       {paciente.name}
                     </th>
-                    <td className={`${CELULA} whitespace-nowrap`}>
+                    <td data-rotulo="Celular" className={`${CELULA} whitespace-nowrap`}>
                       {paciente.phone ? formatPhoneDisplay(paciente.phone) : "—"}
                     </td>
                     <td className={CELULA}>

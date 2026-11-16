@@ -17,7 +17,7 @@ export default async function PaginaEntrarEquipe() {
         <p className="text-lg">Entre com o e-mail e a senha fornecidos pela coordenação.</p>
       </div>
       <FormularioEquipe />
-      <Link href="/entrar" className="text-lg font-bold text-primaria-forte underline">
+      <Link href="/entrar" className="text-lg font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Sou paciente
       </Link>
     </main>

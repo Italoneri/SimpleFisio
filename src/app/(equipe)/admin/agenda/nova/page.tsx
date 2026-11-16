@@ -86,7 +86,7 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
         </fieldset>
       </FormularioDeAcao>
 
-      <Link href={`/admin/agenda?dia=${dia}`} className="font-bold text-primaria-forte underline">
+      <Link href={`/admin/agenda?dia=${dia}`} className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Voltar para a agenda sem agendar
       </Link>
     </div>

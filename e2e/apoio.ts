@@ -97,3 +97,11 @@ export async function esperarSemRolagemLateral(page: Page): Promise<void> {
   ]);
   expect(larguraDoConteudo).toBeLessThanOrEqual(larguraDaTela);
 }
+
+/** No celular, as tabelas da equipe viram cartões: nenhuma pode ficar mais larga que a área onde está. */
+export async function esperarTabelasSemRolagem(page: Page): Promise<void> {
+  const sobras = await page
+    .locator("table")
+    .evaluateAll((tabelas) => tabelas.map((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0)));
+  expect(sobras.filter((sobra) => sobra > 0)).toEqual([]);
+}
