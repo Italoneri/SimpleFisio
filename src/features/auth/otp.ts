@@ -1,6 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { primeiroNome, somarMinutos } from "@/lib/datas";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger, mensagemDoErro } from "@/lib/logger";
 import { maskPhoneForLog } from "@/lib/telefone";
@@ -10,6 +10,9 @@ import type { SmsProvider } from "./sms/SmsProvider";
 
 export const OTP_VALIDADE_MIN = 10;
 export const OTP_MAX_TENTATIVAS = 5;
+export const CODIGO_CLINICA_VALIDADE_HORAS = 24;
+
+const ORIGENS = ["SMS", "CLINICA"] as const;
 
 export type PacienteDoNumero = { id: string; firstName: string };
 
@@ -20,6 +23,11 @@ export type VerifyOtpResult =
   | { status: "invalid"; attemptsLeft: number }
   | { status: "expired" }
   | { status: "locked" };
+
+/** O código só existe aqui, na resposta: no banco fica apenas o hash. */
+export type CodigoEmitido = { code: string; expiresAt: Date };
+
+type DesafioAtivo = { id: string; codeHash: string; attempts: number };
 
 type RequestDeps = { sms?: SmsProvider; agora?: Date; gerarCodigo?: () => string };
 
@@ -80,7 +88,8 @@ export async function requestOtp(
   const code = (deps.gerarCodigo ?? gerarCodigoAleatorio)();
   await db.$transaction([
     db.otpChallenge.updateMany({
-      where: { phone: input.phone, consumedAt: null },
+      // O código gerado pela clínica continua valendo: só o SMS anterior é derrubado.
+      where: { phone: input.phone, origin: "SMS", consumedAt: null },
       data: { consumedAt: agora },
     }),
     db.otpChallenge.create({
@@ -98,6 +107,69 @@ export async function requestOtp(
   return { status: "sent" };
 }
 
+export async function invalidateClinicCodes(tx: Tx, phone: string, agora = new Date()): Promise<void> {
+  await tx.otpChallenge.updateMany({
+    where: { phone, origin: "CLINICA", consumedAt: null },
+    data: { consumedAt: agora },
+  });
+}
+
+/** Gera o código que a clínica entrega em mãos. O anterior, se houver, deixa de valer. */
+export async function issueClinicCode(
+  tx: Tx,
+  input: { phone: string; agora?: Date; gerarCodigo?: () => string },
+): Promise<CodigoEmitido> {
+  const agora = input.agora ?? new Date();
+  const code = (input.gerarCodigo ?? gerarCodigoAleatorio)();
+  const expiresAt = somarMinutos(agora, CODIGO_CLINICA_VALIDADE_HORAS * 60);
+
+  await invalidateClinicCodes(tx, input.phone, agora);
+  await tx.otpChallenge.create({
+    data: {
+      phone: input.phone,
+      origin: "CLINICA",
+      codeHash: hashDoCodigo(input.phone, code),
+      expiresAt,
+      createdAt: agora,
+    },
+  });
+  return { code, expiresAt };
+}
+
+/** Diz se há um código da clínica que ainda pode ser usado, sem revelar o código. */
+export async function clinicCodeStatus(phone: string, agora = new Date()): Promise<{ expiresAt: Date } | null> {
+  const desafio = await db.otpChallenge.findFirst({
+    where: { phone, origin: "CLINICA", consumedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { expiresAt: true, attempts: true },
+  });
+  if (!desafio || desafio.expiresAt <= agora || desafio.attempts >= OTP_MAX_TENTATIVAS) return null;
+  return { expiresAt: desafio.expiresAt };
+}
+
+/** O desafio mais recente de cada origem que ainda não foi usado nem venceu. */
+async function desafiosAtivos(phone: string, agora: Date): Promise<DesafioAtivo[]> {
+  const recentes = await Promise.all(
+    ORIGENS.map((origin) =>
+      db.otpChallenge.findFirst({
+        where: { phone, origin, consumedAt: null },
+        orderBy: { createdAt: "desc" },
+      }),
+    ),
+  );
+  return recentes.filter((desafio) => desafio !== null).filter((desafio) => desafio.expiresAt > agora);
+}
+
+/** Conta a tentativa nos desafios ainda abertos e devolve quantos foram contados. */
+async function contarTentativa(abertos: DesafioAtivo[]): Promise<number> {
+  // O incremento condicional garante o limite mesmo com várias tentativas ao mesmo tempo.
+  const contada = await db.otpChallenge.updateMany({
+    where: { id: { in: abertos.map((desafio) => desafio.id) }, attempts: { lt: OTP_MAX_TENTATIVAS } },
+    data: { attempts: { increment: 1 } },
+  });
+  return contada.count;
+}
+
 export async function verifyOtp(
   input: { phone: string; code: string },
   deps: { agora?: Date } = {},
@@ -105,31 +177,23 @@ export async function verifyOtp(
   const agora = deps.agora ?? new Date();
   const code = input.code.replace(/\s/g, "");
 
-  const desafio = await db.otpChallenge.findFirst({
-    where: { phone: input.phone, consumedAt: null },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!desafio || desafio.expiresAt <= agora) return { status: "expired" };
+  const ativos = await desafiosAtivos(input.phone, agora);
+  if (ativos.length === 0) return { status: "expired" };
 
-  // O incremento condicional garante o limite mesmo com várias tentativas ao mesmo tempo.
-  const contada = await db.otpChallenge.updateMany({
-    where: { id: desafio.id, attempts: { lt: OTP_MAX_TENTATIVAS } },
-    data: { attempts: { increment: 1 } },
-  });
-  if (contada.count === 0) return { status: "locked" };
+  const abertos = ativos.filter((desafio) => desafio.attempts < OTP_MAX_TENTATIVAS);
+  if ((await contarTentativa(abertos)) === 0) return { status: "locked" };
 
-  const tentativas = desafio.attempts + 1;
-  if (!hashesIguais(desafio.codeHash, hashDoCodigo(input.phone, code))) {
-    const restantes = OTP_MAX_TENTATIVAS - tentativas;
-    return restantes <= 0 ? { status: "locked" } : { status: "invalid", attemptsLeft: restantes };
-  }
+  const restantes = Math.max(...abertos.map((desafio) => OTP_MAX_TENTATIVAS - desafio.attempts - 1));
+  const hashDigitado = hashDoCodigo(input.phone, code);
+  const certo = abertos.find((desafio) => hashesIguais(desafio.codeHash, hashDigitado));
+  if (!certo) return restantes <= 0 ? { status: "locked" } : { status: "invalid", attemptsLeft: restantes };
 
   const consumido = await db.otpChallenge.updateMany({
-    where: { id: desafio.id, consumedAt: null },
+    where: { id: certo.id, consumedAt: null },
     data: { consumedAt: agora },
   });
   const patients = consumido.count === 1 ? await pacientesDoTelefone(input.phone) : [];
-  if (patients.length === 0) return { status: "invalid", attemptsLeft: OTP_MAX_TENTATIVAS - tentativas };
+  if (patients.length === 0) return { status: "invalid", attemptsLeft: restantes };
 
   logger.info("auth.verifyOtp", { phone: maskPhoneForLog(input.phone), resultado: "ok" });
   return { status: "ok", patients };

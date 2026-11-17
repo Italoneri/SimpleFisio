@@ -146,9 +146,17 @@ model Appointment {
   @@index([startsAt])
 }
 
+enum OtpOrigin {
+  /// Pedido pelo paciente na tela de entrada e enviado por SMS.
+  SMS
+  /// Gerado por um admin e entregue em mãos ao paciente.
+  CLINICA
+}
+
 model OtpChallenge {
   id         String    @id @default(cuid())
   phone      String
+  origin     OtpOrigin @default(SMS)
   /// HMAC-SHA256 do código; o código em si nunca é gravado.
   codeHash   String
   expiresAt  DateTime  @db.Timestamptz(3)
@@ -156,7 +164,7 @@ model OtpChallenge {
   consumedAt DateTime? @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
-  @@index([phone, createdAt])
+  @@index([phone, origin, createdAt])
 }
 
 model Session {

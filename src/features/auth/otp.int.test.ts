@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { somarMinutos } from "@/lib/datas";
 import { criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
-import { otpSmsText, requestOtp, verifyOtp } from "./otp";
+import { clinicCodeStatus, issueClinicCode, otpSmsText, requestOtp, verifyOtp } from "./otp";
 import { ConsoleSmsProvider } from "./sms/console";
 import type { SmsProvider } from "./sms/SmsProvider";
 
@@ -189,6 +189,91 @@ describe("otp", () => {
     }
 
     expect(respostas.every((r) => r.status === "sent")).toBe(true);
+  });
+
+  describe("código da clínica", () => {
+    const CODIGO = "246810";
+    const DIA_EM_MINUTOS = 24 * 60;
+
+    const emitir = (agora = AGORA, codigo = CODIGO) =>
+      db.$transaction((tx) => issueClinicCode(tx, { phone: TELEFONE, agora, gerarCodigo: () => codigo }));
+
+    const conferir = (code: string, agora = AGORA) => verifyOtp({ phone: TELEFONE, code }, { agora });
+
+    it("aceita o código da clínica dentro de 24 horas", async () => {
+      await emitir();
+
+      expect(await conferir(CODIGO, somarMinutos(AGORA, DIA_EM_MINUTOS - 1))).toMatchObject({ status: "ok" });
+    });
+
+    it("recusa o código da clínica ao completar 24 horas", async () => {
+      await emitir();
+
+      expect(await conferir(CODIGO, somarMinutos(AGORA, DIA_EM_MINUTOS))).toEqual({ status: "expired" });
+    });
+
+    it("mantém o código da clínica quando o paciente pede código por SMS", async () => {
+      await emitir();
+      await pedir();
+
+      expect(await conferir(CODIGO)).toMatchObject({ status: "ok" });
+    });
+
+    it("não consome o código da clínica quando a entrada é pelo SMS", async () => {
+      await emitir();
+      await requestOtp({ phone: TELEFONE, ip: IP }, { sms, agora: AGORA, gerarCodigo: () => "135790" });
+
+      expect(await conferir("135790")).toMatchObject({ status: "ok" });
+      expect(await conferir(CODIGO)).toMatchObject({ status: "ok" });
+    });
+
+    it("conta o palpite errado nos dois códigos ativos", async () => {
+      await emitir();
+      await requestOtp({ phone: TELEFONE, ip: IP }, { sms, agora: AGORA, gerarCodigo: () => "135790" });
+
+      expect(await conferir("000000")).toEqual({ status: "invalid", attemptsLeft: 4 });
+      const tentativas = (await db.otpChallenge.findMany()).map((d) => d.attempts);
+      expect(tentativas).toEqual([1, 1]);
+    });
+
+    it("não aceita o código da clínica duas vezes", async () => {
+      await emitir();
+      await conferir(CODIGO);
+
+      expect(await conferir(CODIGO)).toEqual({ status: "expired" });
+    });
+
+    it("invalida o código anterior da clínica ao emitir outro", async () => {
+      await emitir(AGORA, CODIGO);
+      await emitir(somarMinutos(AGORA, 1), "975310");
+
+      expect(await conferir(CODIGO)).toMatchObject({ status: "invalid" });
+      expect(await conferir("975310")).toMatchObject({ status: "ok" });
+    });
+
+    it("bloqueia o código da clínica depois de 5 erros", async () => {
+      await emitir();
+      for (let i = 0; i < 5; i += 1) await conferir("000000");
+
+      expect(await conferir(CODIGO)).toEqual({ status: "locked" });
+      expect(await clinicCodeStatus(TELEFONE, AGORA)).toBeNull();
+    });
+
+    it("guarda só o hash e marca a origem", async () => {
+      await emitir();
+
+      const desafio = await db.otpChallenge.findFirstOrThrow();
+      expect(desafio.origin).toBe("CLINICA");
+      expect(desafio.codeHash).not.toContain(CODIGO);
+    });
+
+    it("informa até quando o código ativo vale", async () => {
+      const { expiresAt } = await emitir();
+
+      expect(expiresAt).toEqual(somarMinutos(AGORA, DIA_EM_MINUTOS));
+      expect(await clinicCodeStatus(TELEFONE, AGORA)).toEqual({ expiresAt });
+      expect(await clinicCodeStatus(TELEFONE, expiresAt)).toBeNull();
+    });
   });
 
   describe("número que não é de paciente", () => {
