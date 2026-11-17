@@ -21,6 +21,12 @@ function segundaDaSemana(dia: string): string {
   return somarDias(dia, -desdeSegunda);
 }
 
+/** Os sete dias (segunda a domingo) da semana em que o dia cai. */
+export function diasDaSemanaDe(dia: string): string[] {
+  const segunda = segundaDaSemana(dia);
+  return Array.from({ length: DIAS_DA_VISAO.semana }, (_, i) => somarDias(segunda, i));
+}
+
 export function periodoDaAgenda(dia: string, visao: Visao): Periodo {
   const tamanho = DIAS_DA_VISAO[visao];
   const primeiro = visao === "semana" ? segundaDaSemana(dia) : dia;

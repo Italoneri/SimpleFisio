@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerDia, periodoDaAgenda } from "./periodo";
+import { diasDaSemanaDe, lerDia, periodoDaAgenda } from "./periodo";
 
 describe("periodoDaAgenda", () => {
   it("cobre o dia inteiro no horário de São Paulo", () => {
@@ -26,6 +26,24 @@ describe("periodoDaAgenda", () => {
 
   it("trata o domingo como último dia da semana", () => {
     expect(periodoDaAgenda("2026-11-22", "semana").dias[0]).toBe("2026-11-16");
+  });
+});
+
+describe("diasDaSemanaDe", () => {
+  it.each([
+    ["2026-11-16", "segunda"],
+    ["2026-11-20", "sexta"],
+    ["2026-11-22", "domingo"],
+  ])("lista de segunda a domingo a semana de %s (%s)", (dia) => {
+    expect(diasDaSemanaDe(dia)).toEqual([
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+    ]);
   });
 });
 
