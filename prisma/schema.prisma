@@ -115,8 +115,9 @@ model AppointmentSeries {
   reminders    Reminder[]
 }
 
-/// Conflitos de profissional e de sala são bloqueados por restrições de exclusão
-/// criadas em SQL (ver a migration "exclusao_conflitos").
+/// Vários pacientes cabem no mesmo horário de um profissional, até ClinicSettings.maxPatientsPerSlot
+/// (checado pela aplicação). O banco só impede o mesmo paciente duas vezes no mesmo horário do
+/// mesmo profissional (ver a migration "lotacao_por_horario").
 model Appointment {
   id              String            @id @default(cuid())
   patientId       String
@@ -240,7 +241,9 @@ model ClinicSettings {
   reminderOffsetsMinutes Int[]    @default([1440, 120])
   patientSessionDays     Int      @default(90)
   defaultDurationMinutes Int      @default(50)
-  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+  /// Quantos pacientes cada profissional atende ao mesmo tempo.
+  maxPatientsPerSlot     Int      @default(4)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model AuditLog {

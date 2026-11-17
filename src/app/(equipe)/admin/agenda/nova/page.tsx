@@ -72,7 +72,7 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
           <legend className="px-2 text-lg font-bold">Repetir toda semana (opcional)</legend>
           <p>
             Para sessões recorrentes, marque os dias da semana e informe por quantas semanas. Se alguma data
-            tiver conflito, nenhuma consulta é criada.
+            já estiver cheia, nenhuma consulta é criada.
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {DIAS_DA_SEMANA.map((diaDaSemana) => (

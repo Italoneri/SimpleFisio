@@ -52,7 +52,7 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | --- | --- | --- |
 | Criar, remarcar e cancelar consulta | `src/features/agenda/consultas.ts`, `src/app/(equipe)/admin/agenda/` | `consultas.int.test.ts`, `e2e/admin.spec.ts` |
 | Recorrência (dias da semana, por N semanas) | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
-| Bloqueio de conflito de profissional e de sala, mesmo com gravações simultâneas | restrição de exclusão em `prisma/migrations/`, `comBloqueioDeConflito` em `consultas.ts` | `conflito.int.test.ts`, `consultas.int.test.ts` |
+| Limite de pacientes por horário de cada profissional, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgendaDoProfissional` em `consultas.ts`, restrição de exclusão em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
 | Mudança de situação (realizada, faltou, cancelada) por perfil | `src/features/agenda/status.ts` | `regras.test.ts` |
 | "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
 | Agenda do profissional | `src/app/(equipe)/profissional/agenda/page.tsx` | `e2e/admin.spec.ts` |

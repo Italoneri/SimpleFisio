@@ -140,36 +140,46 @@ test.describe("painel do admin", () => {
     await esperarSemViolacoesDeAcessibilidade(page);
   });
 
-  test("agenda uma consulta e bloqueia outra no mesmo horário do profissional", async ({ page }) => {
+  test("agenda dois pacientes no mesmo horário e sala do profissional", async ({ page }) => {
     const dia = diaDaqui(2);
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00" });
+    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00", sala: "Sala 1" });
+    await agendar(page, { paciente: "José Silva", profissional: "Ana Souza", dia, hora: "14:00", sala: "Sala 1" });
 
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("14h");
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("Agendada");
+    await expect(linhaDe(page, "José Silva")).toContainText("14h");
+  });
+
+  test("avisa que o horário está cheio ao passar do limite das configurações", async ({ page }) => {
+    const dia = diaDaqui(2);
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/configuracoes");
+    await page.getByLabel("Pacientes por horário, para cada profissional").fill("1");
+    await page.getByRole("button", { name: "Salvar configurações" }).click();
+    await expect(page.getByRole("status")).toContainText("Configurações salvas");
+    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00" });
 
     await preencherConsulta(page, { paciente: "José Silva", profissional: "Ana Souza", dia, hora: "14:20" });
     await page.getByRole("button", { name: "Agendar" }).click();
 
     await expect(alertaDoFormulario(page)).toContainText("Conflito de horário, nada foi gravado");
-    await expect(alertaDoFormulario(page)).toContainText("o profissional já tem consulta");
+    await expect(alertaDoFormulario(page)).toContainText("o profissional já está com o horário cheio");
   });
 
-  test("bloqueia a mesma sala para profissionais diferentes", async ({ page }) => {
-    const dia = diaDaqui(2);
+  test("troca o dia pela lista da semana, com (hoje) no dia atual", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "09:00", sala: "Sala 1" });
+    await page.goto("/admin/agenda");
+    const seletor = page.getByRole("navigation", { name: "Período da agenda" }).locator("details");
+    await expect(seletor.locator("summary")).toContainText("(hoje)");
 
-    await preencherConsulta(page, {
-      paciente: "José Silva",
-      profissional: "Bruno Lima",
-      dia,
-      hora: "09:30",
-      sala: "Sala 1",
-    });
-    await page.getByRole("button", { name: "Agendar" }).click();
+    await seletor.locator("summary").click();
+    await expect(seletor.getByRole("listitem")).toHaveCount(7);
+    await expect(seletor.getByRole("listitem").filter({ hasText: "(hoje)" })).toHaveCount(1);
+    await seletor.getByRole("link", { name: "Próxima semana" }).click();
 
-    await expect(alertaDoFormulario(page)).toContainText("a sala já está ocupada");
+    await page.waitForURL(new RegExp(`dia=${diaDaqui(7)}`));
+    await expect(seletor.locator("summary")).not.toContainText("(hoje)");
   });
 
   test("cria sessões recorrentes e mostra todas na visão de semana", async ({ page }) => {

@@ -27,6 +27,7 @@ const esquema = z.object({
   whatsappGreeting: z.string().min(2, "Digite a mensagem inicial do WhatsApp.").max(200),
   patientSessionDays: z.coerce.number().int().min(1, "A sessão do paciente dura pelo menos 1 dia.").max(365),
   defaultDurationMinutes: z.coerce.number().int().min(10, "A consulta dura pelo menos 10 minutos.").max(240),
+  maxPatientsPerSlot: z.coerce.number().int().min(1, "Cada horário recebe pelo menos 1 paciente.").max(50),
 });
 
 export async function atualizarClinicaAction(
@@ -39,6 +40,7 @@ export async function atualizarClinicaAction(
     whatsappGreeting: texto(formData, "mensagemWhatsapp"),
     patientSessionDays: texto(formData, "diasDeSessao"),
     defaultDurationMinutes: texto(formData, "duracao"),
+    maxPatientsPerSlot: texto(formData, "pacientesPorHorario"),
   });
   if (!dados.success) return { erro: primeiroErro(dados.error) };
 

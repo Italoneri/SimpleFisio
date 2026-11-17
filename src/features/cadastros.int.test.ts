@@ -191,6 +191,7 @@ describe("cadastros", () => {
       reminderOffsetsMinutes: [2880, 60],
       patientSessionDays: 30,
       defaultDurationMinutes: 40,
+      maxPatientsPerSlot: 6,
     };
 
     it("atualiza as configurações e audita", async () => {

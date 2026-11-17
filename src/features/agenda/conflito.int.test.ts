@@ -18,13 +18,24 @@ async function base(): Promise<Base> {
 describe("restrições de conflito no banco", () => {
   beforeEach(resetDb);
 
-  it("bloqueia duas consultas sobrepostas do mesmo profissional", async () => {
+  it("bloqueia o mesmo paciente duas vezes no mesmo horário do mesmo profissional", async () => {
     const dados = await base();
     await db.appointment.create({ data: { ...dados, startsAt: h("17:00"), endsAt: h("17:50") } });
 
     await expect(
       db.appointment.create({ data: { ...dados, startsAt: h("17:30"), endsAt: h("18:20") } }),
-    ).rejects.toThrow(/appointment_professional_no_overlap|23P01/);
+    ).rejects.toThrow(/appointment_patient_professional_no_overlap|23P01/);
+  });
+
+  it("aceita pacientes diferentes no mesmo horário do mesmo profissional", async () => {
+    const dados = await base();
+    const outro = await criarPaciente("Antônia Pereira", "+5562900000002");
+    await db.appointment.create({ data: { ...dados, startsAt: h("17:00"), endsAt: h("17:50") } });
+    await db.appointment.create({
+      data: { ...dados, patientId: outro.id, startsAt: h("17:00"), endsAt: h("17:50") },
+    });
+
+    expect(await db.appointment.count()).toBe(2);
   });
 
   it("aceita consultas encostadas uma na outra", async () => {
@@ -45,24 +56,17 @@ describe("restrições de conflito no banco", () => {
     expect(await db.appointment.count()).toBe(2);
   });
 
-  it("bloqueia a mesma sala para profissionais diferentes", async () => {
+  it("aceita a mesma sala para profissionais diferentes no mesmo horário", async () => {
     const dados = await base();
     const [outro, sala] = await Promise.all([criarProfissional("Bruno"), criarSala()]);
     await db.appointment.create({
       data: { ...dados, roomId: sala.id, startsAt: h("17:00"), endsAt: h("17:50") },
     });
+    await db.appointment.create({
+      data: { ...dados, professionalId: outro.id, roomId: sala.id, startsAt: h("17:10"), endsAt: h("18:00") },
+    });
 
-    await expect(
-      db.appointment.create({
-        data: {
-          ...dados,
-          professionalId: outro.id,
-          roomId: sala.id,
-          startsAt: h("17:10"),
-          endsAt: h("18:00"),
-        },
-      }),
-    ).rejects.toThrow(/appointment_room_no_overlap|23P01/);
+    expect(await db.appointment.count()).toBe(2);
   });
 
   it("aceita profissionais diferentes no mesmo horário quando não há sala", async () => {

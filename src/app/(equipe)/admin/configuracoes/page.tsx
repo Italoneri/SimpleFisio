@@ -75,6 +75,16 @@ export default async function PaginaConfiguracoes() {
           required
         />
         <Campo
+          name="pacientesPorHorario"
+          rotulo="Pacientes por horário, para cada profissional"
+          ajuda="Quantas pessoas um profissional atende ao mesmo tempo. Acima disso, o sistema avisa que o horário está cheio."
+          type="number"
+          min={1}
+          max={50}
+          defaultValue={clinica.maxPatientsPerSlot}
+          required
+        />
+        <Campo
           name="diasDeSessao"
           rotulo="Dias que o paciente fica conectado no celular"
           ajuda="Depois desse prazo, o paciente recebe um novo código por SMS para entrar."

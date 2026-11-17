@@ -153,7 +153,7 @@ e2e/              testes de ponta a ponta
 - **Celular não é único.** Um casal pode dividir o número; depois do código aparece "Quem é você?".
 - **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
-- **Conflito de horário garantido pelo banco.** Uma restrição de exclusão no Postgres impede duas consultas sobrepostas do mesmo profissional ou da mesma sala, mesmo com duas gravações ao mesmo tempo.
+- **Lotação por horário.** Cada profissional atende até N pacientes ao mesmo tempo (N em Configurações, padrão 4); a contagem roda sob uma trava por profissional, então duas gravações ao mesmo tempo não passam do limite. Uma restrição de exclusão no Postgres ainda impede o mesmo paciente duas vezes no mesmo horário do mesmo profissional.
 - **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
 - **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.
 - **"Não vou poder ir" não cancela.** Destaca a consulta no painel e a recepção decide.

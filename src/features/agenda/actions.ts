@@ -26,8 +26,8 @@ const opcional = (valor: string): string | undefined => (valor === "" ? undefine
 
 const MAX_CONFLITOS_NA_TELA = 6;
 const QUEM_ESTA_OCUPADO: Record<Conflito["tipo"], string> = {
-  profissional: "o profissional já tem consulta",
-  sala: "a sala já está ocupada",
+  lotado: "o profissional já está com o horário cheio",
+  paciente: "o paciente já está marcado neste horário com o profissional",
 };
 
 function descreverConflitos(conflitos: Conflito[]): string {

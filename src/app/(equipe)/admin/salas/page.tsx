@@ -15,7 +15,7 @@ export default async function PaginaSalas() {
   return (
     <>
       <h1 className="text-2xl font-bold">Salas</h1>
-      <p>Salas são opcionais. Quando a consulta tem sala, o sistema não deixa marcar duas no mesmo horário.</p>
+      <p>Salas são opcionais e podem receber vários pacientes no mesmo horário.</p>
 
       <section aria-labelledby="nova" className="flex max-w-xl flex-col gap-3 rounded-xl border-2 border-borda p-4">
         <h2 id="nova" className="text-lg font-bold">

@@ -10,7 +10,8 @@ import { podeTransicionar, STATUS_ATIVOS } from "./status";
 
 export type Ator = { userId: string; role: "ADMIN" | "PROFISSIONAL" };
 
-export type Conflito = { tipo: "profissional" | "sala"; startsAt: Date };
+/** "lotado": o profissional já atende o máximo de pacientes naquele horário. "paciente": ele já está marcado ali. */
+export type Conflito = { tipo: "lotado" | "paciente"; startsAt: Date };
 
 export type ErroAgenda =
   | { tipo: "proibido" }
@@ -48,9 +49,11 @@ const TRANSICAO_INVALIDA = err<ErroAgenda>({ tipo: "transicao_invalida" });
 
 // ---------- Conflitos ----------
 
-const NOMES_DAS_RESTRICOES = ["appointment_professional_no_overlap", "appointment_room_no_overlap", "23P01"];
+const LIMITE_PADRAO_POR_HORARIO = 4;
+const LIMITE_DE_OCUPADAS = 5000;
+const NOMES_DAS_RESTRICOES = ["appointment_patient_professional_no_overlap", "23P01"];
 
-/** O banco recusou por causa das restrições de exclusão (dois salvamentos ao mesmo tempo). */
+/** O banco recusou por causa da restrição de exclusão (dois salvamentos ao mesmo tempo). */
 function ehViolacaoDeConflito(erro: unknown): boolean {
   const texto = erro instanceof Error ? `${erro.message} ${String(erro.cause ?? "")}` : String(erro);
   return NOMES_DAS_RESTRICOES.some((nome) => texto.includes(nome));
@@ -58,20 +61,52 @@ function ehViolacaoDeConflito(erro: unknown): boolean {
 
 const sobrepoe = (a: Intervalo, b: Intervalo): boolean => a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 
-type Ocupacao = Intervalo & { professionalId: string; roomId: string | null };
+type Ocupacao = Intervalo & { patientId: string };
 
-function conflitoDoIntervalo(intervalo: Intervalo, ocupadas: Ocupacao[], quem: Participantes): Conflito | null {
+/** Maior número de consultas acontecendo ao mesmo tempo dentro do intervalo. */
+function lotacaoMaxima(intervalo: Intervalo, choques: Ocupacao[]): number {
+  // A lotação só sobe quando uma consulta começa: basta olhar esses instantes.
+  const inicios = choques.map((c) => c.startsAt).filter((inicio) => inicio > intervalo.startsAt);
+  return Math.max(
+    ...[intervalo.startsAt, ...inicios].map(
+      (instante) => choques.filter((c) => c.startsAt <= instante && instante < c.endsAt).length,
+    ),
+  );
+}
+
+function conflitoDoIntervalo(
+  intervalo: Intervalo,
+  ocupadas: Ocupacao[],
+  regra: { patientId: string; limite: number },
+): Conflito | null {
   const choques = ocupadas.filter((ocupada) => sobrepoe(intervalo, ocupada));
-  if (choques.some((c) => c.professionalId === quem.professionalId)) {
-    return { tipo: "profissional", startsAt: intervalo.startsAt };
+  if (choques.some((c) => c.patientId === regra.patientId)) {
+    return { tipo: "paciente", startsAt: intervalo.startsAt };
   }
-  if (quem.roomId && choques.some((c) => c.roomId === quem.roomId)) {
-    return { tipo: "sala", startsAt: intervalo.startsAt };
+  if (lotacaoMaxima(intervalo, choques) >= regra.limite) {
+    return { tipo: "lotado", startsAt: intervalo.startsAt };
   }
   return null;
 }
 
-/** Checagem amigável, antes de gravar. A garantia final é a restrição de exclusão no banco. */
+/**
+ * Enfileira as gravações na agenda de um profissional até o fim da transação.
+ * Sem isso, dois admins salvando juntos contariam a mesma lotação e passariam do limite.
+ */
+async function travarAgendaDoProfissional(tx: Tx, professionalId: string): Promise<void> {
+  // O ::text existe porque o Prisma não sabe ler o retorno void da função.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${professionalId}))::text`;
+}
+
+async function limitePorHorario(tx: Tx): Promise<number> {
+  const clinica = await tx.clinicSettings.findUnique({
+    where: { id: "clinica" },
+    select: { maxPatientsPerSlot: true },
+  });
+  return clinica?.maxPatientsPerSlot ?? LIMITE_PADRAO_POR_HORARIO;
+}
+
+/** Horários em que o profissional já está lotado ou em que o paciente já está marcado com ele. */
 async function buscarConflitos(
   tx: Tx,
   quem: Participantes,
@@ -80,22 +115,22 @@ async function buscarConflitos(
 ): Promise<Conflito[]> {
   if (intervalos.length === 0) return [];
 
-  const inicio = new Date(Math.min(...intervalos.map((i) => i.startsAt.getTime())));
-  const fim = new Date(Math.max(...intervalos.map((i) => i.endsAt.getTime())));
-  const ocupadas = await tx.appointment.findMany({
-    where: {
-      id: ignorarId ? { not: ignorarId } : undefined,
-      status: { not: "CANCELADA" },
-      startsAt: { lt: fim },
-      endsAt: { gt: inicio },
-      OR: [{ professionalId: quem.professionalId }, ...(quem.roomId ? [{ roomId: quem.roomId }] : [])],
-    },
-    select: { startsAt: true, endsAt: true, professionalId: true, roomId: true },
-    take: LIMITE_DA_AGENDA,
-  });
+  const [limite, ocupadas] = await Promise.all([
+    limitePorHorario(tx),
+    tx.appointment.findMany({
+      where: {
+        id: ignorarId ? { not: ignorarId } : undefined,
+        professionalId: quem.professionalId,
+        status: { not: "CANCELADA" },
+        OR: intervalos.map((i) => ({ startsAt: { lt: i.endsAt }, endsAt: { gt: i.startsAt } })),
+      },
+      select: { startsAt: true, endsAt: true, patientId: true },
+      take: LIMITE_DE_OCUPADAS,
+    }),
+  ]);
 
   return intervalos
-    .map((intervalo) => conflitoDoIntervalo(intervalo, ocupadas, quem))
+    .map((intervalo) => conflitoDoIntervalo(intervalo, ocupadas, { patientId: quem.patientId, limite }))
     .filter((conflito): conflito is Conflito => conflito !== null);
 }
 
@@ -111,7 +146,7 @@ async function comBloqueioDeConflito<T>(
     if (!ehViolacaoDeConflito(erro)) throw erro;
 
     const conflitos = await buscarConflitos(db, quem, intervalos);
-    const semDetalhe: Conflito[] = [{ tipo: "profissional", startsAt: intervalos[0].startsAt }];
+    const semDetalhe: Conflito[] = [{ tipo: "paciente", startsAt: intervalos[0].startsAt }];
     return err({ tipo: "conflito", conflitos: conflitos.length > 0 ? conflitos : semDetalhe });
   }
 }
@@ -158,6 +193,7 @@ export async function criarConsulta(
 
   return comBloqueioDeConflito(input, [intervalo], () =>
     db.$transaction(async (tx) => {
+      await travarAgendaDoProfissional(tx, input.professionalId);
       const conflitos = await buscarConflitos(tx, input, [intervalo]);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
@@ -192,7 +228,7 @@ export async function criarConsulta(
   );
 }
 
-/** Cria todas as consultas de uma série, ou nenhuma se alguma data conflitar. */
+/** Cria todas as consultas de uma série, ou nenhuma se alguma data conflitar ou estiver lotada. */
 export async function criarSerie(
   actor: Ator,
   input: NovaSerie,
@@ -206,6 +242,7 @@ export async function criarSerie(
 
   return comBloqueioDeConflito(input, intervalos, () =>
     db.$transaction(async (tx) => {
+      await travarAgendaDoProfissional(tx, input.professionalId);
       const conflitos = await buscarConflitos(tx, input, intervalos);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
@@ -285,6 +322,7 @@ export async function remarcarConsulta(
 
   return comBloqueioDeConflito(quem, [intervalo], () =>
     db.$transaction(async (tx) => {
+      await travarAgendaDoProfissional(tx, quem.professionalId);
       const conflitos = await buscarConflitos(tx, quem, [intervalo], id);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
