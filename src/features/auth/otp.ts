@@ -160,14 +160,17 @@ async function desafiosAtivos(phone: string, agora: Date): Promise<DesafioAtivo[
   return recentes.filter((desafio) => desafio !== null).filter((desafio) => desafio.expiresAt > agora);
 }
 
-/** Conta a tentativa nos desafios ainda abertos e devolve quantos foram contados. */
-async function contarTentativa(abertos: DesafioAtivo[]): Promise<number> {
-  // O incremento condicional garante o limite mesmo com várias tentativas ao mesmo tempo.
-  const contada = await db.otpChallenge.updateMany({
-    where: { id: { in: abertos.map((desafio) => desafio.id) }, attempts: { lt: OTP_MAX_TENTATIVAS } },
+/**
+ * Conta a tentativa e devolve só os desafios que esta requisição contou, já com o total atualizado.
+ * O incremento condicional garante o limite mesmo com várias tentativas ao mesmo tempo:
+ * o palpite nunca é comparado com um desafio que chegou ao limite por outra requisição.
+ */
+function contarTentativa(ativos: DesafioAtivo[]): Promise<DesafioAtivo[]> {
+  return db.otpChallenge.updateManyAndReturn({
+    where: { id: { in: ativos.map((desafio) => desafio.id) }, attempts: { lt: OTP_MAX_TENTATIVAS } },
     data: { attempts: { increment: 1 } },
+    select: { id: true, codeHash: true, attempts: true },
   });
-  return contada.count;
 }
 
 export async function verifyOtp(
@@ -180,12 +183,12 @@ export async function verifyOtp(
   const ativos = await desafiosAtivos(input.phone, agora);
   if (ativos.length === 0) return { status: "expired" };
 
-  const abertos = ativos.filter((desafio) => desafio.attempts < OTP_MAX_TENTATIVAS);
-  if ((await contarTentativa(abertos)) === 0) return { status: "locked" };
+  const contados = await contarTentativa(ativos);
+  if (contados.length === 0) return { status: "locked" };
 
-  const restantes = Math.max(...abertos.map((desafio) => OTP_MAX_TENTATIVAS - desafio.attempts - 1));
+  const restantes = Math.max(...contados.map((desafio) => OTP_MAX_TENTATIVAS - desafio.attempts));
   const hashDigitado = hashDoCodigo(input.phone, code);
-  const certo = abertos.find((desafio) => hashesIguais(desafio.codeHash, hashDigitado));
+  const certo = contados.find((desafio) => hashesIguais(desafio.codeHash, hashDigitado));
   if (!certo) return restantes <= 0 ? { status: "locked" } : { status: "invalid", attemptsLeft: restantes };
 
   const consumido = await db.otpChallenge.updateMany({

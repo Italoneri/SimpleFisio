@@ -236,6 +236,17 @@ describe("otp", () => {
       expect(tentativas).toEqual([1, 1]);
     });
 
+    it("não passa de 5 tentativas por código com palpites ao mesmo tempo", async () => {
+      await emitir();
+      await requestOtp({ phone: TELEFONE, ip: IP }, { sms, agora: AGORA, gerarCodigo: () => "135790" });
+
+      const respostas = await Promise.all(Array.from({ length: 12 }, () => conferir("000000")));
+
+      expect(respostas.filter((r) => r.status === "locked").length).toBeGreaterThanOrEqual(4);
+      expect((await db.otpChallenge.findMany()).map((d) => d.attempts)).toEqual([5, 5]);
+      expect(await conferir(CODIGO)).toEqual({ status: "locked" });
+    });
+
     it("não aceita o código da clínica duas vezes", async () => {
       await emitir();
       await conferir(CODIGO);
