@@ -1,5 +1,6 @@
 import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
+import { invalidateClinicCodes, issueClinicCode, type CodigoEmitido } from "@/features/auth/otp";
 import { db } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
@@ -9,12 +10,14 @@ export type DadosDoPaciente = { name: string; phone: string };
 
 export type ErroDeCadastro = "proibido" | "nao_encontrado";
 
+export type ErroDeCodigo = ErroDeCadastro | "inativo";
+
 export const PACIENTES_POR_PAGINA = 20;
 
 export async function criarPaciente(
   actor: Ator,
   dados: DadosDoPaciente,
-): Promise<Result<{ id: string }, ErroDeCadastro>> {
+): Promise<Result<{ id: string; codigo: CodigoEmitido }, ErroDeCadastro>> {
   if (actor.role !== "ADMIN") return err("proibido");
 
   const paciente = await db.$transaction(async (tx) => {
@@ -22,16 +25,47 @@ export async function criarPaciente(
       data: { name: dados.name, phone: dados.phone },
       select: { id: true },
     });
+    const codigo = await issueClinicCode(tx, { phone: dados.phone });
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.criar",
       entityType: "Patient",
       entityId: criado.id,
-      details: { telefone: maskPhoneForLog(dados.phone) },
+      details: { telefone: maskPhoneForLog(dados.phone), codigoValidoAte: codigo.expiresAt.toISOString() },
     });
-    return criado;
+    return { id: criado.id, codigo };
   });
   return ok(paciente);
+}
+
+/** Gera um novo código de entrada para o celular do paciente. O anterior deixa de valer. */
+export async function gerarCodigoDeAcesso(
+  actor: Ator,
+  patientId: string,
+  deps: { agora?: Date } = {},
+): Promise<Result<CodigoEmitido, ErroDeCodigo>> {
+  if (actor.role !== "ADMIN") return err("proibido");
+
+  const paciente = await db.patient.findFirst({
+    where: { id: patientId, anonymizedAt: null },
+    select: { id: true, phone: true, active: true },
+  });
+  const phone = paciente?.phone;
+  if (!paciente || !phone) return err("nao_encontrado");
+  if (!paciente.active) return err("inativo");
+
+  const codigo = await db.$transaction(async (tx) => {
+    const emitido = await issueClinicCode(tx, { phone, agora: deps.agora });
+    await registrarAuditoria(tx, {
+      actorUserId: actor.userId,
+      action: "paciente.gerar_codigo",
+      entityType: "Patient",
+      entityId: paciente.id,
+      details: { validoAte: emitido.expiresAt.toISOString() },
+    });
+    return emitido;
+  });
+  return ok(codigo);
 }
 
 export async function atualizarPaciente(
@@ -49,6 +83,8 @@ export async function atualizarPaciente(
     await tx.patient.update({ where: { id }, data: { name: dados.name, phone: dados.phone } });
     // A sessão guarda o telefone confirmado por código; se o telefone muda, ela deixa de valer.
     if (telefoneMudou) await tx.session.deleteMany({ where: { patientId: id } });
+    // O código da clínica vale para o celular: no número antigo ele não serve mais a este paciente.
+    if (telefoneMudou && atual.phone) await invalidateClinicCodes(tx, atual.phone);
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.atualizar",

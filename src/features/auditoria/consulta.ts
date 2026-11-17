@@ -6,6 +6,7 @@ export const AUDITORIA_POR_PAGINA = 50;
 export const ROTULO_DA_ACAO: Record<string, string> = {
   "paciente.criar": "Cadastrou paciente",
   "paciente.atualizar": "Alterou dados de paciente",
+  "paciente.gerar_codigo": "Gerou código de entrada",
   "paciente.exportar": "Exportou dados de paciente",
   "paciente.encerrar_sessoes": "Encerrou sessões de paciente",
   "paciente.anonimizar": "Anonimizou paciente",

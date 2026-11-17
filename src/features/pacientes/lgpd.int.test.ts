@@ -83,7 +83,7 @@ describe("LGPD", () => {
 
       expect(await db.session.count()).toBe(0);
       expect(await db.pushSubscription.count()).toBe(0);
-      expect(await db.otpChallenge.count()).toBe(0);
+      expect(await db.otpChallenge.count({ where: { phone: TELEFONE } })).toBe(0);
       expect(await resolveSession(token, AGORA)).toBeNull();
     });
 
@@ -114,7 +114,8 @@ describe("LGPD", () => {
       });
       expect(await db.session.count({ where: { patientId: joseId } })).toBe(1);
       expect(await db.pushSubscription.count({ where: { patientId: joseId } })).toBe(1);
-      expect(await db.otpChallenge.count({ where: { phone: OUTRO_TELEFONE } })).toBe(1);
+      // O código da clínica, criado no cadastro, e o pedido por SMS.
+      expect(await db.otpChallenge.count({ where: { phone: OUTRO_TELEFONE } })).toBe(2);
       expect(await db.appointment.findUniqueOrThrow({ where: { id: consultaDoJose } })).toMatchObject({
         status: "AGENDADA",
       });
@@ -142,7 +143,7 @@ describe("LGPD", () => {
       expect(await db.reminder.count({ where: { patientId: mariaId } })).toBe(0);
       expect(await db.session.count()).toBe(0);
       expect(await db.pushSubscription.count()).toBe(0);
-      expect(await db.otpChallenge.count()).toBe(0);
+      expect(await db.otpChallenge.count({ where: { phone: TELEFONE } })).toBe(0);
     });
 
     it("deixa uma única linha de auditoria, só com o id", async () => {
