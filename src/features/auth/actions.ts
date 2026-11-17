@@ -18,7 +18,7 @@ import {
   setSessionCookie,
 } from "./http";
 import { loginStaff, type LoginStaffError } from "./loginEquipe";
-import { pacientesDoTelefone, requestOtp, verifyOtp, type VerifyOtpResult } from "./otp";
+import { pacientesDoTelefone, requestOtp, verifyOtp } from "./otp";
 import { createPatientSession, createStaffSession, destroySession, switchPatient } from "./sessao";
 
 const ERRO_TELEFONE: Record<PhoneError, string> = {
@@ -29,11 +29,10 @@ const ERRO_TELEFONE: Record<PhoneError, string> = {
 const MUITAS_TENTATIVAS =
   "Você pediu muitos códigos em pouco tempo. Espere 15 minutos e tente de novo, ou ligue para a clínica.";
 
-const ERRO_CODIGO: Record<Exclude<VerifyOtpResult["status"], "ok">, string> = {
-  invalid: "O código não confere. Olhe a mensagem de novo e digite os 6 números.",
-  expired: "Este código venceu. Toque em “Enviar novo código”.",
-  locked: "Foram muitas tentativas com este código. Toque em “Enviar novo código”.",
-};
+// Uma resposta só para código errado, vencido ou bloqueado: quem digita o celular sem pedir SMS
+// não pode descobrir, pela mensagem, se aquele número tem um código da clínica ativo.
+const ERRO_CODIGO =
+  "O código não confere ou não vale mais. Confira os 6 números e tente de novo. Se não der certo, peça um novo código.";
 
 const ERRO_LOGIN_EQUIPE: Record<LoginStaffError, string> = {
   invalid: "E-mail ou senha incorretos.",
@@ -56,6 +55,18 @@ export async function pedirCodigo(_anterior: EstadoFormulario, formData: FormDat
   redirect("/entrar/codigo");
 }
 
+/** Quem já recebeu um código da clínica vai direto para a tela do código: nenhum SMS é pedido. */
+export async function informarCodigoDaClinica(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const telefone = parsePhoneBR(texto(formData, "telefone"));
+  if (!telefone.ok) return { erro: ERRO_TELEFONE[telefone.error] };
+
+  await setOtpPhoneCookie(telefone.value);
+  redirect("/entrar/codigo?origem=clinica");
+}
+
 export async function reenviarCodigo(): Promise<EstadoFormulario> {
   const phone = await getOtpPhoneCookie();
   if (!phone) redirect(ROTA_ENTRAR_PACIENTE);
@@ -73,7 +84,7 @@ export async function conferirCodigo(_anterior: EstadoFormulario, formData: Form
   if (code.length !== 6) return { erro: "O código tem 6 números. Confira e digite de novo." };
 
   const resultado = await verifyOtp({ phone, code });
-  if (resultado.status !== "ok") return { erro: ERRO_CODIGO[resultado.status] };
+  if (resultado.status !== "ok") return { erro: ERRO_CODIGO };
 
   if (resultado.patients.length > 1) {
     await setPendingPhoneCookie(phone);

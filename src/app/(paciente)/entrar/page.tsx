@@ -16,8 +16,8 @@ export default async function PaginaEntrar() {
       <div className="flex flex-col gap-3">
         <h1 className="text-3xl font-bold">Entrar</h1>
         <p className="text-lg">
-          Digite o número do seu celular. Vamos enviar um código por mensagem (SMS) para você entrar.
-          Você não precisa de senha.
+          Digite o número do seu celular. Vamos enviar um código por mensagem (SMS) para você entrar. Se a clínica
+          já passou um código para você, toque em “Já tenho um código da clínica”. Você não precisa de senha.
         </p>
       </div>
 

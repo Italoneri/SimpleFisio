@@ -43,6 +43,13 @@ async function codigoDoAviso(page: Page): Promise<string> {
   return `${inicio}${fim}`;
 }
 
+async function abrirTelaDoCodigoDaClinica(page: Page, telefoneDigitado: string): Promise<void> {
+  await page.goto("/entrar");
+  await page.getByLabel("Número do celular com DDD").fill(telefoneDigitado);
+  await page.getByRole("button", { name: "Já tenho um código da clínica" }).click();
+  await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
+}
+
 const linhaDe = (page: Page, paciente: string) => page.getByRole("row").filter({ hasText: paciente });
 
 test.describe("painel do admin", () => {
@@ -68,11 +75,54 @@ test.describe("painel do admin", () => {
 
     const contexto = await browser.newContext();
     const paciente = await contexto.newPage();
-    await pedirCodigo(paciente, "62900000777");
+    await abrirTelaDoCodigoDaClinica(paciente, "62900000777");
+    await expect(paciente.getByText("O código da clínica vale por 24 horas.")).toBeVisible();
+    await expect(paciente.getByRole("button", { name: "Enviar novo código" })).toHaveCount(0);
     await paciente.getByLabel("Código de 6 números").fill(codigo);
     await paciente.getByRole("button", { name: "Entrar", exact: true }).click();
 
     await paciente.waitForURL("**/inicio");
+    await contexto.close();
+  });
+
+  test("entra com o código da clínica mesmo depois de esgotar os pedidos de SMS", async ({ page, browser }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
+    await page.getByRole("button", { name: "Gerar novo código" }).click();
+    await expect(page.getByRole("status")).toContainText("Anote agora");
+    const codigo = await codigoDoAviso(page);
+
+    const contexto = await browser.newContext();
+    const paciente = await contexto.newPage();
+    for (let pedido = 0; pedido < 3; pedido += 1) await pedirCodigo(paciente, "62900000002");
+    await abrirTelaDoCodigoDaClinica(paciente, "62900000002");
+    await paciente.getByLabel("Código de 6 números").fill(codigo);
+    await paciente.getByRole("button", { name: "Entrar", exact: true }).click();
+
+    await paciente.waitForURL("**/inicio");
+    await contexto.close();
+  });
+
+  test("responde igual ao código errado, tenha o número código da clínica ou não", async ({ page, browser }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
+    await page.getByRole("button", { name: "Gerar novo código" }).click();
+    await expect(page.getByRole("status")).toContainText("Anote agora");
+    const certo = await codigoDoAviso(page);
+    const errado = certo === "000000" ? "111111" : "000000";
+
+    const contexto = await browser.newContext();
+    const visitante = await contexto.newPage();
+    const respostas: string[] = [];
+    for (const numero of ["62900000002", "62900000555"]) {
+      await abrirTelaDoCodigoDaClinica(visitante, numero);
+      await visitante.getByLabel("Código de 6 números").fill(errado);
+      await visitante.getByRole("button", { name: "Entrar", exact: true }).click();
+      respostas.push((await alertaDoFormulario(visitante).textContent()) ?? "");
+    }
+
+    expect(respostas[0]).toContain("O código não confere ou não vale mais");
+    expect(respostas[1]).toBe(respostas[0]);
     await contexto.close();
   });
 
