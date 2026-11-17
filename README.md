@@ -24,7 +24,7 @@ pnpm dev                    # http://localhost:3000
 Para entrar:
 
 - **Equipe:** `http://localhost:3000/equipe/entrar`, com o e-mail e a senha de `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. Os profissionais do seed (`ana@clinica.local`, `bruno@clinica.local`, `carla@clinica.local`) usam a mesma senha.
-- **Paciente:** `http://localhost:3000/entrar`, com um celular do seed, por exemplo `(62) 90000-0002`. O código de 6 números aparece no terminal do `pnpm dev`. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
+- **Paciente:** `http://localhost:3000/entrar`, com um celular do seed, por exemplo `(62) 90000-0002`. O código de 6 números aparece no terminal do `pnpm dev`. Enquanto o SMS não existe, o admin também gera um código de entrada (vale 24 horas) ao cadastrar o paciente ou em "Gerar novo código" na página dele, em `/admin/pacientes`. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
 
 Os lembretes saem quando a rota de cron é chamada. Em desenvolvimento, chame à mão ou deixe o agendador rodando em outro terminal:
 

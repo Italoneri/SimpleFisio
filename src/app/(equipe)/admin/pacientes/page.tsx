@@ -35,7 +35,10 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
         <h2 id="novo" className="text-lg font-bold">
           Cadastrar paciente
         </h2>
-        <p>Guardamos apenas o nome e o celular. O paciente entra no aplicativo com este número.</p>
+        <p>
+          Guardamos apenas o nome e o celular. O paciente entra no aplicativo com este número. Ao cadastrar, aparece
+          um código de entrada para você passar a ele.
+        </p>
         <FormularioDeAcao acao={criarPacienteAction} rotuloDoBotao="Cadastrar" rotuloEnviando="Cadastrando…">
           <Campo name="nome" rotulo="Nome completo" autoComplete="off" required />
           <CampoTelefone rotulo="Celular com DDD" />

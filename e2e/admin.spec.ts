@@ -7,6 +7,7 @@ import {
   esperarSemRolagemLateral,
   esperarSemViolacoesDeAcessibilidade,
   esperarTabelasSemRolagem,
+  pedirCodigo,
   prepararBanco,
   type Cenario,
 } from "./apoio";
@@ -34,6 +35,14 @@ async function agendar(page: Page, consulta: NovaConsulta): Promise<void> {
   await page.waitForURL(/\/admin\/agenda\?dia=/);
 }
 
+/** Código de entrada mostrado ao admin, sem o espaço do meio. */
+async function codigoDoAviso(page: Page): Promise<string> {
+  const aviso = (await page.getByRole("status").filter({ hasText: "Código de entrada" }).textContent()) ?? "";
+  const [, inicio, fim] = /Código de entrada: (\d{3}) (\d{3})\./.exec(aviso) ?? [];
+  if (!inicio || !fim) throw new Error("Nenhum código de entrada no aviso");
+  return `${inicio}${fim}`;
+}
+
 const linhaDe = (page: Page, paciente: string) => page.getByRole("row").filter({ hasText: paciente });
 
 test.describe("painel do admin", () => {
@@ -46,6 +55,39 @@ test.describe("painel do admin", () => {
 
     await expect(page.getByRole("status")).toContainText("Sebastião Oliveira foi cadastrado");
     await expect(linhaDe(page, "Sebastião Oliveira")).toContainText("(62) 90000-0003");
+  });
+
+  test("cadastra paciente, recebe o código de entrada e o paciente entra com ele", async ({ page, browser }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes");
+    await page.getByLabel("Nome completo").fill("Paciente Novo");
+    await page.getByLabel("Celular com DDD").fill("62900000777");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+    await expect(page.getByRole("status")).toContainText("Código de entrada");
+    const codigo = await codigoDoAviso(page);
+
+    const contexto = await browser.newContext();
+    const paciente = await contexto.newPage();
+    await pedirCodigo(paciente, "62900000777");
+    await paciente.getByLabel("Código de 6 números").fill(codigo);
+    await paciente.getByRole("button", { name: "Entrar", exact: true }).click();
+
+    await paciente.waitForURL("**/inicio");
+    await contexto.close();
+  });
+
+  test("gera novo código na página do paciente e mostra a validade", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
+    const secao = page.getByRole("region", { name: "Código de entrada" });
+    await expect(secao).toContainText("Nenhum código ativo");
+
+    await secao.getByRole("button", { name: "Gerar novo código" }).click();
+
+    await expect(secao.getByRole("status")).toContainText("Anote agora");
+    expect(await codigoDoAviso(page)).toHaveLength(6);
+    await expect(secao).toContainText("Há um código ativo, válido até");
+    await esperarSemViolacoesDeAcessibilidade(page);
   });
 
   test("agenda uma consulta e bloqueia outra no mesmo horário do profissional", async ({ page }) => {

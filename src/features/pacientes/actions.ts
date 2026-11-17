@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireStaff } from "@/features/auth/http";
+import type { CodigoEmitido } from "@/features/auth/otp";
+import { formatDiaEHora } from "@/lib/datas";
 import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
 import { parsePhoneBR } from "@/lib/telefone";
-import { atualizarPaciente, criarPaciente } from "./cadastro";
+import { atualizarPaciente, criarPaciente, gerarCodigoDeAcesso, type ErroDeCodigo } from "./cadastro";
 import { anonimizarPaciente, encerrarSessoes, excluirPaciente } from "./lgpd";
 
 const nome = z
@@ -15,6 +17,12 @@ const nome = z
   .max(80, "O nome está muito longo (máximo de 80 letras).");
 
 const ERRO_TELEFONE = "Confira o celular: DDD e número, por exemplo (62) 99999-1234.";
+
+/** O admin só vê o código aqui, uma vez. Depois disso, só gerando outro. */
+function avisoDoCodigo({ code, expiresAt }: CodigoEmitido): string {
+  const legivel = `${code.slice(0, 3)} ${code.slice(3)}`;
+  return `Código de entrada: ${legivel}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo.`;
+}
 
 type DadosValidos = { name: string; phone: string };
 
@@ -39,7 +47,7 @@ export async function criarPacienteAction(
   if (!resultado.ok) return { erro: "Você não tem permissão para cadastrar pacientes." };
 
   revalidatePath("/admin/pacientes");
-  return { aviso: `${lido.dados.name} foi cadastrado(a).` };
+  return { aviso: `${lido.dados.name} foi cadastrado(a). ${avisoDoCodigo(resultado.value.codigo)}` };
 }
 
 export async function atualizarPacienteAction(
@@ -68,6 +76,22 @@ function lerId(formData: FormData): string {
   const id = z.string().min(1).max(40).safeParse(texto(formData, "id"));
   if (!id.success) redirect("/admin/pacientes");
   return id.data;
+}
+
+const ERRO_DE_CODIGO: Record<ErroDeCodigo, string> = {
+  proibido: "Você não tem permissão para gerar código.",
+  nao_encontrado: NAO_ENCONTRADO,
+  inativo: "Este paciente está inativo e não pode receber código.",
+};
+
+export async function gerarCodigoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const resultado = await gerarCodigoDeAcesso(session, id);
+  if (!resultado.ok) return { erro: ERRO_DE_CODIGO[resultado.error] };
+
+  revalidatePath(`/admin/pacientes/${id}`);
+  return { aviso: avisoDoCodigo(resultado.value) };
 }
 
 export async function encerrarSessoesAction(

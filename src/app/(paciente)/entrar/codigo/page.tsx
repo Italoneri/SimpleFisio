@@ -20,6 +20,7 @@ export default async function PaginaCodigo() {
           Se este número estiver cadastrado, o código chega em instantes por mensagem (SMS):
         </p>
         <p className="text-2xl font-bold">{formatPhoneDisplay(telefone)}</p>
+        <p className="text-lg">Se a clínica passou um código para você, digite esse código.</p>
       </div>
 
       <FormularioCodigo />

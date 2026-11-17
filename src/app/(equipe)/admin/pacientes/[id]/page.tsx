@@ -6,8 +6,10 @@ import { Campo } from "@/components/Campo";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requireStaff } from "@/features/auth/http";
-import { atualizarPacienteAction } from "@/features/pacientes/actions";
+import { clinicCodeStatus } from "@/features/auth/otp";
+import { atualizarPacienteAction, gerarCodigoAction } from "@/features/pacientes/actions";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
+import { formatDiaEHora } from "@/lib/datas";
 
 export const metadata: Metadata = { title: "Paciente" };
 
@@ -37,6 +39,40 @@ const FERRAMENTAS = [
     explicacao: "Apaga o paciente e todas as consultas dele.",
   },
 ] as const;
+
+async function CodigoDeEntrada({ paciente }: { paciente: { id: string; phone: string | null; active: boolean } }) {
+  const ativo = paciente.phone ? await clinicCodeStatus(paciente.phone) : null;
+
+  return (
+    <section aria-labelledby="codigo" className="flex flex-col gap-3 rounded-xl border-2 border-borda p-4">
+      <h2 id="codigo" className="text-lg font-bold">
+        Código de entrada
+      </h2>
+      <p>
+        O paciente digita o celular no aplicativo e depois este código. O código vale por 24 horas, só uma vez, para
+        este celular. Quem divide o mesmo número usa o mesmo código.
+      </p>
+      {paciente.active ? (
+        <>
+          <p className="font-bold">
+            {ativo ? `Há um código ativo, válido até ${formatDiaEHora(ativo.expiresAt)}.` : "Nenhum código ativo."}
+          </p>
+          <p>Não dá para ver de novo um código já gerado. Se o paciente perdeu, gere outro: o anterior deixa de valer.</p>
+          <FormularioDeAcao
+            acao={gerarCodigoAction}
+            rotuloDoBotao="Gerar novo código"
+            rotuloEnviando="Gerando…"
+            variante="secundario"
+          >
+            <input type="hidden" name="id" value={paciente.id} />
+          </FormularioDeAcao>
+        </>
+      ) : (
+        <p className="font-bold">Paciente inativo não recebe código.</p>
+      )}
+    </section>
+  );
+}
 
 export default async function PaginaPaciente({ params }: PageProps<"/admin/pacientes/[id]">) {
   await requireStaff(["ADMIN"]);
@@ -76,6 +112,8 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
           <CampoTelefone rotulo="Celular com DDD" valorInicial={(paciente.phone ?? "").replace("+55", "")} />
         </FormularioDeAcao>
       </section>
+
+      <CodigoDeEntrada paciente={paciente} />
 
       <section aria-labelledby="privacidade" className="flex flex-col gap-3 rounded-xl border-2 border-borda p-4">
         <h2 id="privacidade" className="text-lg font-bold">

@@ -111,6 +111,11 @@ export function formatDiaEMes(data: Date): string {
   return formatadorDiaEMes.format(data);
 }
 
+/** "17 de novembro às 14h30" */
+export function formatDiaEHora(data: Date): string {
+  return `${formatDiaEMes(data)} às ${formatHora(data)}`;
+}
+
 const formatadorCurto = new Intl.DateTimeFormat("pt-BR", {
   timeZone: TZ,
   weekday: "short",
