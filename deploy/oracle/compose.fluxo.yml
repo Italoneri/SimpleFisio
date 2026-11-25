@@ -1,0 +1,16 @@
+# Camada para a VM que já roda o Fluxo: o HTTPS fica com o Caddy dele, e o app do SimpleFisio
+# entra na rede do Fluxo com o nome "simplefisio" (o Caddy do Fluxo faz reverse_proxy simplefisio:3000).
+# Ligada pelo COMPOSE_FILE do .env; o Caddy deste compose fica desligado (COMPOSE_PROFILES vazio).
+services:
+  app:
+    networks:
+      default:
+      fluxo:
+        aliases: [simplefisio]
+
+networks:
+  fluxo:
+    external: true
+    # O compose do Fluxo não fixa o nome: o Docker usa "<pasta do projeto>_fluxo".
+    # Confira na VM com `docker network ls | grep fluxo`.
+    name: ${FLUXO_NETWORK:-fluxo_fluxo}

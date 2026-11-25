@@ -1,7 +1,8 @@
 # Produção numa VM própria (Oracle Cloud ou qualquer Linux com Docker). Guia: deploy/oracle/README.md
 #
 # Rode os comandos de dentro desta pasta: `docker compose up -d --build`.
-# Tudo vem do arquivo .env ao lado (copie de .env.example).
+# Tudo vem do arquivo .env ao lado (copie de .env.example), inclusive o COMPOSE_FILE que soma
+# compose.fluxo.yml na VM que já roda o Fluxo.
 name: simplefisio
 
 x-app: &app
@@ -63,8 +64,8 @@ services:
       app:
         condition: service_healthy
 
-  # HTTPS automático (Let's Encrypt). Liga com COMPOSE_PROFILES=https no .env.
-  # Deixe desligado se a VM já tem um nginx/Caddy ocupando as portas 80 e 443.
+  # HTTPS automático (Let's Encrypt), só para VM sem outro proxy: liga com COMPOSE_PROFILES=https.
+  # Na VM do Fluxo fica desligado; o Caddy do Fluxo ocupa as portas 80 e 443.
   caddy:
     image: caddy:2.10-alpine
     profiles: ["https"]

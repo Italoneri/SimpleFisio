@@ -98,7 +98,7 @@ O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimen
 
 ### VM própria (Oracle Cloud)
 
-`deploy/oracle/` sobe app, Postgres, agendador, HTTPS (Caddy) e backup diário com um `docker compose up`. Passo a passo em [deploy/oracle/README.md](deploy/oracle/README.md).
+`deploy/oracle/` sobe app, Postgres, agendador e backup diário com um `docker compose up`, atrás do Caddy do Fluxo na mesma VM (ou de um Caddy próprio). Passo a passo em [deploy/oracle/README.md](deploy/oracle/README.md).
 
 ### Docker
 

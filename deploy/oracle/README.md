@@ -1,45 +1,45 @@
 # Publicar numa VM da Oracle Cloud
 
-Tudo roda com Docker Compose dentro da VM:
+O SimpleFisio roda com Docker Compose na mesma VM do Fluxo e usa o Caddy dele para o HTTPS:
+
+```text
+internet ─► Caddy do Fluxo (80/443) ─┬─► app do Fluxo
+                                     └─► simplefisio:3000 ─► Postgres do SimpleFisio
+```
 
 | Serviço | O que faz |
 | --- | --- |
 | `db` | Postgres 17. Sem porta aberta para fora. |
-| `app` | O SimpleFisio. Aplica as migrations pendentes ao subir. Ouve só em `127.0.0.1:3100`. |
+| `app` | O SimpleFisio. Aplica as migrations pendentes ao subir. Entra na rede do Fluxo com o nome `simplefisio`. |
 | `cron` | Chama a rota de lembretes a cada 10 minutos. |
-| `caddy` | HTTPS automático nas portas 80 e 443. Opcional (perfil `https`). |
 | `backup` | Um dump do banco por dia em `deploy/oracle/backups/`. |
+| `caddy` | Desligado nesta VM. Só para uma VM sem outro proxy ([no fim](#vm-só-do-simplefisio)). |
 
-Todos os comandos abaixo são na VM, por SSH, de dentro de `deploy/oracle/`, salvo quando dito.
+Os comandos são na VM, por SSH, salvo quando dito.
 
 ## 1. Conferir a VM
 
 ```bash
-uname -m                                         # aarch64 (Ampere A1) ou x86_64
-free -h                                          # o build do Next pede uns 3 GB
-docker --version && docker compose version       # Docker já instalado?
-sudo ss -ltnp '( sport = :80 or sport = :443 )'  # algo já usa as portas 80/443?
+uname -m && free -h                  # aarch64 com ~24 GB (A1.Flex) ou x86_64 com 1 GB (E2.1.Micro)
+docker network ls | grep fluxo       # nome da rede do Fluxo, provavelmente fluxo_fluxo
 ```
 
-- **Sem Docker:** `curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker $USER`, depois saia e entre de novo no SSH.
-- **Menos de 3 GB de memória (ex.: VM E2.1.Micro):** crie swap antes do build:
-  ```bash
-  sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-  ```
-- **Portas 80/443 já ocupadas pelo outro projeto:** siga a seção [Proxy que já existe na VM](#proxy-que-já-existe-na-vm) em vez de ligar o Caddy.
+**Na E2.1.Micro (1 GB):** o build do Next não cabe na memória. Crie swap antes:
 
-## 2. Abrir as portas 80 e 443
+```bash
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
 
-Só se o outro projeto ainda não usa essas portas.
+As portas 80 e 443 já estão abertas por causa do Fluxo.
 
-1. **No console da Oracle:** Networking → Virtual Cloud Networks → a VCN da VM → Security Lists (ou o Network Security Group da VM) → Add Ingress Rules: origem `0.0.0.0/0`, TCP, portas `80` e `443`.
-2. **No firewall do Ubuntu da Oracle**, que bloqueia tudo por padrão:
-   ```bash
-   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-   sudo netfilter-persistent save
-   ```
+## 2. Registrar o subdomínio no DuckDNS
+
+Em [duckdns.org](https://www.duckdns.org), com a mesma conta do Fluxo, crie um subdomínio (ex.: `fisio`) e coloque o mesmo IP do `fluxo.duckdns.org`. Confira:
+
+```bash
+dig +short fisio.duckdns.org   # o IP da VM
+```
 
 ## 3. Baixar o código
 
@@ -50,6 +50,8 @@ git clone https://github.com/Italoneri/SimpleFisio.git ~/simplefisio
 cd ~/simplefisio/deploy/oracle
 ```
 
+Enquanto o deploy não estiver na `main`, clone a branch dele: `git clone -b chore/oracle-deploy ...`.
+
 ## 4. Preencher o `.env`
 
 ```bash
@@ -57,11 +59,12 @@ cp .env.example .env
 openssl rand -hex 24      # POSTGRES_PASSWORD
 openssl rand -base64 48   # rode três vezes: SESSION_SECRET, OTP_PEPPER, CRON_SECRET
 docker run --rm node:24-alpine npx -y web-push generate-vapid-keys   # VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY
-curl -s ifconfig.me       # IP público, para montar o SITE_ADDRESS com sslip.io
 nano .env
 ```
 
-- `SITE_ADDRESS`: com o IP `129.146.10.20`, use `simplefisio.129-146-10-20.sslip.io`. O sslip.io resolve esse nome para o IP, e o Caddy tira o certificado HTTPS para ele. Com domínio próprio, aponte um registro `A` para o IP e use o domínio.
+- `SITE_ADDRESS`: o subdomínio do passo 2.
+- `FLUXO_NETWORK`: o nome que apareceu no passo 1.
+- `COMPOSE_FILE` e `COMPOSE_PROFILES`: deixe como estão. Eles juntam `compose.fluxo.yml` e mantêm o Caddy deste compose desligado.
 - `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` (mínimo de 10 caracteres): login do primeiro admin.
 - `SEED_DEMO=true` cria dados fictícios para a apresentação.
 
@@ -71,30 +74,31 @@ nano .env
 docker compose up -d --build             # o primeiro build leva alguns minutos
 docker compose ps                        # app "healthy" antes do próximo passo
 docker compose run --rm app pnpm db:seed # cria configurações e o admin (pode rodar de novo sem duplicar)
+curl -sI http://127.0.0.1:3100/entrar    # 200: o app responde dentro da VM
 ```
 
-Abra `https://<SITE_ADDRESS>/equipe/entrar` e entre com o admin. O paciente entra em `/entrar` com o código que o admin gera em `/admin/pacientes` (ainda não existe envio de SMS).
+## 6. Ligar no Caddy do Fluxo
 
-## Proxy que já existe na VM
+No `docker/Caddyfile` do Fluxo, acrescente o bloco abaixo (o branch `chore/simplefisio-proxy` do Fluxo já traz essa mudança):
 
-Deixe `COMPOSE_PROFILES=` vazio no `.env`: o Caddy não sobe e o app fica em `127.0.0.1:3100` (mude com `APP_PORT`). No nginx do outro projeto, crie um site para o endereço do SimpleFisio:
-
-```nginx
-server {
-    server_name fisio.seudominio.com.br;
-    location / {
-        proxy_pass http://127.0.0.1:3100;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-    # certificado: sudo certbot --nginx -d fisio.seudominio.com.br
+```caddyfile
+fisio.duckdns.org {
+	encode zstd gzip
+	reverse_proxy simplefisio:3000
 }
 ```
 
-Se o proxy do outro projeto for um Caddy: `fisio.seudominio.com.br { reverse_proxy 127.0.0.1:3100 }`.
+Depois, na pasta do Fluxo:
 
-O HTTPS é obrigatório: em produção o cookie de sessão só vai por HTTPS.
+```bash
+fluxo restart caddy
+fluxo logs caddy | grep -i "certificate obtained"   # certificado do fisio.duckdns.org
+curl -I https://fisio.duckdns.org/entrar
+```
+
+Abra `https://fisio.duckdns.org/equipe/entrar` e entre com o admin. O paciente entra em `/entrar` com o código que o admin gera em `/admin/pacientes` (ainda não existe envio de SMS).
+
+O Caddy do Fluxo grava o IP de quem acessa em `X-Forwarded-For`, e o app lê esse IP com `TRUSTED_PROXY_HOPS=1` para limitar tentativas de login.
 
 ## Atualizar para uma versão nova
 
@@ -102,6 +106,8 @@ O HTTPS é obrigatório: em produção o cookie de sessão só vai por HTTPS.
 cd ~/simplefisio && git pull && cd deploy/oracle
 docker compose up -d --build   # migrations novas são aplicadas na subida
 ```
+
+O Caddy do Fluxo não precisa reiniciar: o nome `simplefisio` continua o mesmo.
 
 ## Backups
 
@@ -121,13 +127,15 @@ gunzip -c backups/simplefisio-AAAA-MM-DD.sql.gz | docker compose exec -T db psql
 
 ```bash
 docker compose logs -f app     # erros do app, inclusive variável de ambiente faltando
-docker compose logs caddy      # certificado HTTPS
 docker compose logs cron       # chamadas de lembrete (status 200 = ok)
+fluxo logs -f caddy            # certificado e proxy
 ```
 
-- **Caddy não consegue o certificado:** as portas 80 e 443 não estão abertas (passo 2), ou o `SITE_ADDRESS` não aponta para o IP da VM.
+- **`network fluxo_fluxo declared as external, but could not be found`:** o `FLUXO_NETWORK` do `.env` não bate com `docker network ls`, ou o Fluxo não está de pé.
+- **`502` no `fisio.duckdns.org`:** o app do SimpleFisio está parado ou fora da rede do Fluxo. Confira com `docker compose ps` e `docker network inspect <rede> | grep simplefisio`.
+- **Caddy não consegue o certificado:** o subdomínio ainda não aponta para o IP (`dig +short`).
 - **`Variáveis de ambiente ausentes ou inválidas`:** algum segredo vazio ou curto no `.env`.
-- **Build morre sem mensagem clara (`Killed`):** falta memória; crie o swap do passo 1.
+- **Build morre com `Killed`:** falta memória; crie o swap do passo 1.
 
 ## Antes de entregar à clínica
 
@@ -140,3 +148,16 @@ docker volume rm simplefisio_db-data
 docker compose up -d
 docker compose run --rm app pnpm db:seed
 ```
+
+## VM só do SimpleFisio
+
+Numa VM sem o Fluxo, o Caddy deste compose cuida do HTTPS:
+
+1. No `.env`, apague `COMPOSE_FILE` e `FLUXO_NETWORK` e use `COMPOSE_PROFILES=https`.
+2. Abra as portas 80 e 443 no console da Oracle (Security List da VCN, TCP de `0.0.0.0/0`) e no firewall do Ubuntu:
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+3. Siga os passos 2 a 5. O certificado sai sozinho: `docker compose logs caddy`.

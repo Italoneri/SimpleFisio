@@ -1,5 +1,5 @@
-# SITE_ADDRESS vem do .env: um domínio seu ou um nome sslip.io montado com o IP da VM.
-# O Caddy pede e renova o certificado HTTPS sozinho.
+# Só para VM sem outro proxy (COMPOSE_PROFILES=https). Na VM do Fluxo, quem atende é o Caddy dele.
+# SITE_ADDRESS vem do .env. O Caddy pede e renova o certificado HTTPS sozinho.
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	# O Caddy grava o IP de quem acessa em X-Forwarded-For; o app lê com TRUSTED_PROXY_HOPS=1.
