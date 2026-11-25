@@ -9,8 +9,8 @@ internet ─► Caddy do Fluxo (80/443) ─┬─► app do Fluxo
 
 | Serviço | O que faz |
 | --- | --- |
-| `db` | Postgres 17. Sem porta aberta para fora. |
-| `app` | O SimpleFisio. Aplica as migrations pendentes ao subir. Entra na rede do Fluxo com o nome `simplefisio`. |
+| `simplefisio-db` | Postgres 17. Sem porta aberta para fora. |
+| `simplefisio` | O app. Aplica as migrations pendentes ao subir. É o único serviço que entra na rede do Fluxo. |
 | `cron` | Chama a rota de lembretes a cada 10 minutos. |
 | `backup` | Um dump do banco por dia em `deploy/oracle/backups/`. |
 | `caddy` | Desligado nesta VM. Só para uma VM sem outro proxy ([no fim](#vm-só-do-simplefisio)). |
@@ -73,7 +73,7 @@ nano .env
 ```bash
 docker compose up -d --build             # o primeiro build leva alguns minutos
 docker compose ps                        # app "healthy" antes do próximo passo
-docker compose run --rm app pnpm db:seed # cria configurações e o admin (pode rodar de novo sem duplicar)
+docker compose run --rm simplefisio pnpm db:seed # cria configurações e o admin (pode rodar de novo sem duplicar)
 curl -sI http://127.0.0.1:3100/entrar    # 200: o app responde dentro da VM
 ```
 
@@ -120,13 +120,13 @@ scp ubuntu@<IP>:~/simplefisio/deploy/oracle/backups/*.sql.gz .
 Para restaurar um backup num banco vazio:
 
 ```bash
-gunzip -c backups/simplefisio-AAAA-MM-DD.sql.gz | docker compose exec -T db psql -U simplefisio -d simplefisio
+gunzip -c backups/simplefisio-AAAA-MM-DD.sql.gz | docker compose exec -T simplefisio-db psql -U simplefisio -d simplefisio
 ```
 
 ## Logs e problemas
 
 ```bash
-docker compose logs -f app     # erros do app, inclusive variável de ambiente faltando
+docker compose logs -f simplefisio  # erros do app, inclusive variável de ambiente faltando
 docker compose logs cron       # chamadas de lembrete (status 200 = ok)
 fluxo logs -f caddy            # certificado e proxy
 ```
@@ -146,7 +146,7 @@ docker compose down
 docker volume rm simplefisio_db-data
 # no .env: SEED_DEMO=false e uma SEED_ADMIN_PASSWORD nova
 docker compose up -d
-docker compose run --rm app pnpm db:seed
+docker compose run --rm simplefisio pnpm db:seed
 ```
 
 ## VM só do SimpleFisio

@@ -3,5 +3,5 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	# O Caddy grava o IP de quem acessa em X-Forwarded-For; o app lê com TRUSTED_PROXY_HOPS=1.
-	reverse_proxy app:3000
+	reverse_proxy simplefisio:3000
 }

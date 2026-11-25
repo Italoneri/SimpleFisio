@@ -12,13 +12,16 @@ x-app: &app
   environment:
     NODE_ENV: production
     # A senha entra na URL sem escape: gere com `openssl rand -hex 24` (só letras e números).
-    DATABASE_URL: postgresql://simplefisio:${POSTGRES_PASSWORD}@db:5432/simplefisio
+    DATABASE_URL: postgresql://simplefisio:${POSTGRES_PASSWORD}@simplefisio-db:5432/simplefisio
   logging:
     driver: json-file
     options: { max-size: "10m", max-file: "5" }
 
+# Nomes de serviço únicos de propósito: o nome vira endereço em toda rede em que o contêiner entra.
+# Um serviço "app" na rede do Fluxo dividiria o endereço do app dele, e o Caddy do Fluxo
+# mandaria parte das visitas para cá.
 services:
-  db:
+  simplefisio-db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -34,12 +37,12 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
+  simplefisio:
     <<: *app
     build:
       context: ../..
     depends_on:
-      db:
+      simplefisio-db:
         condition: service_healthy
     # Só no localhost da VM: quem fala com a internet é o Caddy (ou o proxy que já existe na VM).
     ports:
@@ -58,10 +61,10 @@ services:
     command: ["pnpm", "cron"]
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://simplefisio:${POSTGRES_PASSWORD}@db:5432/simplefisio
-      APP_URL: http://app:3000
+      DATABASE_URL: postgresql://simplefisio:${POSTGRES_PASSWORD}@simplefisio-db:5432/simplefisio
+      APP_URL: http://simplefisio:3000
     depends_on:
-      app:
+      simplefisio:
         condition: service_healthy
 
   # HTTPS automático (Let's Encrypt), só para VM sem outro proxy: liga com COMPOSE_PROFILES=https.
@@ -81,14 +84,14 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - app
+      - simplefisio
 
   # Um dump comprimido por dia em ./backups, apagando os mais velhos que BACKUP_KEEP_DAYS.
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      PGHOST: db
+      PGHOST: simplefisio-db
       PGUSER: simplefisio
       PGDATABASE: simplefisio
       PGPASSWORD: ${POSTGRES_PASSWORD}
@@ -96,7 +99,7 @@ services:
     volumes:
       - ./backups:/backups
     depends_on:
-      db:
+      simplefisio-db:
         condition: service_healthy
     entrypoint:
       - sh
