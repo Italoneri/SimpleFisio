@@ -96,6 +96,10 @@ O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimen
 3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Para criar o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos e `SEED_DEMO="false"`: assim ele cria só as configurações e o admin, sem pacientes nem profissionais fictícios.
 4. Configure o agendador (abaixo).
 
+### VM própria (Oracle Cloud)
+
+`deploy/oracle/` sobe app, Postgres, agendador, HTTPS (Caddy) e backup diário com um `docker compose up`. Passo a passo em [deploy/oracle/README.md](deploy/oracle/README.md).
+
 ### Docker
 
 A mesma imagem serve para o app e para o agendador. Ao subir, o contêiner aplica as migrations pendentes.

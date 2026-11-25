@@ -17,3 +17,5 @@ docs
 !.env.example
 *.tsbuildinfo
 dev.log
+# Compose de produção: o .env e os backups dessa pasta nunca entram na imagem.
+deploy
