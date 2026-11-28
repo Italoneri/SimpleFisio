@@ -39,6 +39,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 | Agendadores | `.github/workflows/lembretes.yml`, `scripts/cron.ts` | — |
 | Canal escolhido por `NOTIFICATION_CHANNEL`: só `console` (desenvolvimento) e `webpush`, sem custo | `src/features/lembretes/canais/` | `webpush.int.test.ts`, `console.test.ts`, `env.test.ts` |
 | Registro dos envios para a recepção | `src/app/(equipe)/admin/lembretes/page.tsx` | `e2e/admin.spec.ts` |
+| Quem ativou os lembretes no celular ("Ativado em", "Não ativado") e filtro "Só quem não ativou" | `listarPacientes` e `lembretesAtivadosEm` em `src/features/pacientes/cadastro.ts`, `src/app/(equipe)/admin/pacientes/` | `lembretesAtivados.int.test.ts`, `e2e/admin.spec.ts` |
 
 ### RF03 — Histórico de consultas do paciente
 

@@ -28,6 +28,19 @@ async function main(): Promise<void> {
     ],
   });
 
+  // Maria ativou os lembretes no celular (para o filtro "Só quem não ativou").
+  if (process.argv.includes("--lembretes")) {
+    await db.pushSubscription.create({
+      data: {
+        patientId: maria.id,
+        endpoint: "https://fcm.googleapis.com/fcm/send/aparelho-da-maria",
+        p256dh: "chave",
+        auth: "segredo",
+        viaPhone: TELEFONE_CASAL,
+      },
+    });
+  }
+
   const proximaDaAntonia = process.argv.includes("--consultas")
     ? await criarConsultas({ adminId: admin.id, antoniaId: antonia.id, mariaId: maria.id })
     : null;

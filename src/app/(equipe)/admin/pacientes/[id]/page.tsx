@@ -13,7 +13,8 @@ import {
   atualizarResponsavelAction,
   gerarCodigoAction,
 } from "@/features/pacientes/actions";
-import { buscarPaciente } from "@/features/pacientes/cadastro";
+import { buscarPaciente, lembretesAtivadosEm } from "@/features/pacientes/cadastro";
+import { AJUDA_DOS_LEMBRETES, SituacaoDosLembretes } from "@/components/SituacaoDosLembretes";
 import { listarResponsaveis, MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
 import { formatDiaEHora } from "@/lib/datas";
 import { formatPhoneDisplay } from "@/lib/telefone";
@@ -221,7 +222,10 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
     );
   }
 
-  const responsaveis = await listarResponsaveis(paciente.id);
+  const [responsaveis, ativadoEm] = await Promise.all([
+    listarResponsaveis(paciente.id),
+    lembretesAtivadosEm(paciente.id),
+  ]);
   const numeros: Numero[] = [
     ...(paciente.phone ? [{ para: "paciente", rotulo: "Celular do paciente", phone: paciente.phone }] : []),
     ...responsaveis.map((r) => ({ para: r.id, rotulo: `Responsável: ${r.name}`, phone: r.phone })),
@@ -230,6 +234,12 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <h1 className="text-2xl font-bold">{paciente.name}</h1>
+      <div className="flex flex-col gap-1">
+        <p>
+          Lembretes no celular: <SituacaoDosLembretes ativadoEm={ativadoEm} />
+        </p>
+        <p className="text-texto-suave">{AJUDA_DOS_LEMBRETES}</p>
+      </div>
 
       <section aria-labelledby="dados" className="flex flex-col gap-3 rounded-xl border-2 border-borda p-4">
         <h2 id="dados" className="text-lg font-bold">

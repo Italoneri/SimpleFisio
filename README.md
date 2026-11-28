@@ -78,7 +78,7 @@ Para ligar o Web Push:
 pnpm dlx web-push generate-vapid-keys
 ```
 
-Coloque as duas chaves em `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`, um contato em `VAPID_SUBJECT` (por exemplo `mailto:recepcao@clinica.exemplo`) e defina `NOTIFICATION_CHANNEL="webpush"`. O paciente ativa em Início → "Lembretes no celular". No iPhone, o aplicativo precisa estar na tela de início (iOS 16.4 ou mais novo). Paciente sem aparelho ativado aparece em destaque em Admin → Lembretes, para a recepção ligar.
+Coloque as duas chaves em `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`, um contato em `VAPID_SUBJECT` (por exemplo `mailto:recepcao@clinica.exemplo`) e defina `NOTIFICATION_CHANNEL="webpush"`. O paciente ativa em Início → "Lembretes no celular". No iPhone, o aplicativo precisa estar na tela de início (iOS 16.4 ou mais novo). Em Admin → Pacientes, a lista e a ficha mostram "Lembretes no celular: Ativado em 12/11" ou "Não ativado" (conta também o aparelho de um responsável), e o filtro "Só quem não ativou os lembretes" mostra para quem ligar antes de qualquer envio. Em Admin → Lembretes, a linha só fica em destaque ("Paciente sem canal ativo") depois que um lembrete foi tentado e não tinha para onde ir. "Ativado" continua valendo até um envio falhar: quem desliga as notificações ou desinstala o app segue como ativado até lá.
 
 Um canal novo é uma classe que implementa `NotificationChannel` (`src/features/lembretes/canais/tipos.ts`) e uma linha em `canais/index.ts`.
 

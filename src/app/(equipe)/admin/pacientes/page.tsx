@@ -8,6 +8,7 @@ import { lerTexto } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
 import { criarPacienteAction } from "@/features/pacientes/actions";
 import { listarPacientes } from "@/features/pacientes/cadastro";
+import { AJUDA_DOS_LEMBRETES, SituacaoDosLembretes } from "@/components/SituacaoDosLembretes";
 import { MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
 import { formatPhoneDisplay } from "@/lib/telefone";
 
@@ -20,12 +21,14 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
   await requireStaff(["ADMIN"]);
   const parametros = await searchParams;
   const busca = lerTexto(parametros.busca);
+  const soSemLembretes = lerTexto(parametros.semLembretes) === "1";
   const pagina = Math.max(Number(lerTexto(parametros.pagina) ?? "1") || 1, 1);
-  const { itens, total, paginas } = await listarPacientes({ pagina, busca });
+  const { itens, total, paginas } = await listarPacientes({ pagina, busca, soSemLembretes });
 
   const linkDaPagina = (numero: number): string => {
     const consulta = new URLSearchParams({ pagina: String(numero) });
     if (busca) consulta.set("busca", busca);
+    if (soSemLembretes) consulta.set("semLembretes", "1");
     return `/admin/pacientes?${consulta.toString()}`;
   };
 
@@ -80,16 +83,21 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
               className={`${CLASSES_CAMPO} min-h-11 py-1 text-sm`}
             />
           </div>
+          <label className="flex min-h-11 items-center gap-2 font-bold">
+            <input type="checkbox" name="semLembretes" value="1" defaultChecked={soSemLembretes} className="size-6" />
+            Só quem não ativou os lembretes
+          </label>
           <button type="submit" className={classesBotaoPequeno("secundario")}>
             Procurar
           </button>
         </form>
+        <p className="text-texto-suave">{AJUDA_DOS_LEMBRETES}</p>
 
         {itens.length === 0 ? (
           <p>Nenhum paciente encontrado.</p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="tabela-empilhada w-full border-collapse sm:min-w-[32rem]">
+            <table className="tabela-empilhada w-full border-collapse sm:min-w-[40rem]">
               <caption className="sr-only">Pacientes cadastrados</caption>
               <thead>
                 <tr>
@@ -98,6 +106,9 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
                   </th>
                   <th scope="col" className={`${CELULA} border-b-2`}>
                     Celular
+                  </th>
+                  <th scope="col" className={`${CELULA} border-b-2`}>
+                    Lembretes no celular
                   </th>
                   <th scope="col" className={`${CELULA} border-b-2`}>
                     Ações
@@ -117,6 +128,9 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
                           {paciente._count.guardians === 1 ? "1 responsável" : `${paciente._count.guardians} responsáveis`}
                         </span>
                       ) : null}
+                    </td>
+                    <td data-rotulo="Lembretes no celular" className={CELULA}>
+                      <SituacaoDosLembretes ativadoEm={paciente.lembretesAtivadosEm} />
                     </td>
                     <td className={CELULA}>
                       <Link href={`/admin/pacientes/${paciente.id}`} className={classesBotaoPequeno("secundario")}>

@@ -128,6 +128,13 @@ export function formatDataCurta(data: Date): string {
   return formatadorCurto.format(data);
 }
 
+const formatadorDiaMesNumerico = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" });
+
+/** "20/11" */
+export function formatDiaMesNumerico(data: Date): string {
+  return formatadorDiaMesNumerico.format(data);
+}
+
 /** "14:00", no fuso de São Paulo, para campos <input type="time">. */
 export function horaLocal(data: Date): string {
   const { hora, minuto } = partesLocais(data);

@@ -4,6 +4,7 @@ import {
   diaLocal,
   diaRelativo,
   formatDataPorExtenso,
+  formatDiaMesNumerico,
   formatHora,
   primeiroNome,
   somarDias,
@@ -80,5 +81,12 @@ describe("primeiroNome", () => {
     ["  José  ", "José"],
   ])("extrai o primeiro nome de %j", (nome, expected) => {
     expect(primeiroNome(nome)).toBe(expected);
+  });
+});
+
+describe("formatDiaMesNumerico", () => {
+  it("mostra dia e mês com dois dígitos, no fuso de São Paulo", () => {
+    // 1h de 13/11 em UTC ainda é 22h de 12/11 em São Paulo.
+    expect(formatDiaMesNumerico(new Date("2026-11-13T01:00:00Z"))).toBe("12/11");
   });
 });

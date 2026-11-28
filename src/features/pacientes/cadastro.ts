@@ -2,6 +2,7 @@ import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
 import { issueClinicCode, type CodigoEmitido } from "@/features/auth/otp";
 import { db, type Tx } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
 import { retirarAcessoDoNumero, validarContatos, type DadosDoResponsavel, type ErroDeContato } from "./responsaveis";
@@ -145,24 +146,58 @@ export async function atualizarPaciente(
   return ok(undefined);
 }
 
-export type FiltroDePacientes = { pagina: number; busca?: string };
+export type FiltroDePacientes = { pagina: number; busca?: string; soSemLembretes?: boolean };
 
+/** A inscrição mais recente decide a data de "Ativado em". */
+const INSCRICAO_MAIS_RECENTE = {
+  orderBy: { createdAt: "desc" },
+  take: 1,
+  select: { createdAt: true },
+} as const satisfies Prisma.Patient$pushSubscriptionsArgs;
+
+/**
+ * "Ativado" é o paciente ter alguma inscrição de push, inclusive as que chegaram pelo celular de
+ * um responsável. A inscrição só some quando um envio falha (aplicativo desinstalado, permissão
+ * retirada), então "ativado" pode durar um pouco mais do que a realidade.
+ */
 export async function listarPacientes(filtro: FiltroDePacientes) {
   const where = {
     anonymizedAt: null,
     name: filtro.busca ? { contains: filtro.busca, mode: "insensitive" as const } : undefined,
-  };
-  const [itens, total] = await Promise.all([
+    pushSubscriptions: filtro.soSemLembretes ? { none: {} } : undefined,
+  } satisfies Prisma.PatientWhereInput;
+  const [linhas, total] = await Promise.all([
     db.patient.findMany({
       where,
       orderBy: { name: "asc" },
       skip: (Math.max(filtro.pagina, 1) - 1) * PACIENTES_POR_PAGINA,
       take: PACIENTES_POR_PAGINA,
-      select: { id: true, name: true, phone: true, active: true, _count: { select: { guardians: true } } },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        active: true,
+        _count: { select: { guardians: true } },
+        pushSubscriptions: INSCRICAO_MAIS_RECENTE,
+      },
     }),
     db.patient.count({ where }),
   ]);
+  const itens = linhas.map(({ pushSubscriptions, ...paciente }) => ({
+    ...paciente,
+    lembretesAtivadosEm: pushSubscriptions[0]?.createdAt ?? null,
+  }));
   return { itens, total, paginas: Math.max(Math.ceil(total / PACIENTES_POR_PAGINA), 1) };
+}
+
+/** Data da inscrição de push mais recente do paciente, ou nulo se ninguém ativou os lembretes. */
+export async function lembretesAtivadosEm(patientId: string): Promise<Date | null> {
+  const recente = await db.pushSubscription.findFirst({
+    where: { patientId },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  return recente?.createdAt ?? null;
 }
 
 /** Pacientes que podem receber consulta, para os campos de seleção da agenda. */

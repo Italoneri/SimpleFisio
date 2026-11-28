@@ -16,8 +16,11 @@ export type Cenario = {
 const executarComando = promisify(exec);
 
 /** Esvazia o banco de testes e cria o cenário básico (ver e2e/cenario.ts). */
-export async function prepararBanco(opcoes: { comConsultas?: boolean } = {}): Promise<Cenario> {
-  const comando = `pnpm exec tsx e2e/cenario.ts${opcoes.comConsultas ? " --consultas" : ""}`;
+type OpcoesDoCenario = { comConsultas?: boolean; comLembretesDaMaria?: boolean };
+
+export async function prepararBanco(opcoes: OpcoesDoCenario = {}): Promise<Cenario> {
+  const bandeiras = [opcoes.comConsultas ? "--consultas" : "", opcoes.comLembretesDaMaria ? "--lembretes" : ""];
+  const comando = `pnpm exec tsx e2e/cenario.ts ${bandeiras.join(" ")}`.trim();
   const { stdout } = await executarComando(comando);
   const ultimaLinha = stdout.trim().split(/\r?\n/).at(-1) ?? "";
   return JSON.parse(ultimaLinha) as Cenario;

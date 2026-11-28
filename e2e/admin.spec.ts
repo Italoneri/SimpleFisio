@@ -138,6 +138,23 @@ test.describe("painel do admin", () => {
     await expect(page.getByText("Nenhum responsável cadastrado.")).toBeVisible();
   });
 
+  test("mostra quem ativou os lembretes e filtra só quem não ativou", async ({ page }) => {
+    await prepararBanco({ comLembretesDaMaria: true });
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes");
+    await expect(linhaDe(page, "Maria das Dores Silva")).toContainText("Ativado em");
+    await expect(linhaDe(page, "Antônia Pereira")).toContainText("Não ativado");
+
+    await page.getByLabel("Só quem não ativou os lembretes").check();
+    await page.getByRole("button", { name: "Procurar" }).click();
+
+    await page.waitForURL(/semLembretes=1/);
+    await expect(linhaDe(page, "Maria das Dores Silva")).toHaveCount(0);
+    await expect(linhaDe(page, "Antônia Pereira")).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarTabelasSemRolagem(page);
+  });
+
   test("responde igual ao código errado, tenha o número código da clínica ou não", async ({ page, browser }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
