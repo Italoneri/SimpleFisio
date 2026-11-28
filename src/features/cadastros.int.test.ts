@@ -21,7 +21,7 @@ describe("cadastros", () => {
 
   describe("pacientes", () => {
     it("cadastra só nome e telefone, e audita com o telefone mascarado", async () => {
-      const resultado = await criarPaciente(admin, { name: "Maria das Dores", phone: TELEFONE });
+      const resultado = await criarPaciente(admin, { name: "Maria das Dores", phone: TELEFONE, responsaveis: [] });
 
       expect(resultado).toMatchObject({ ok: true });
       const paciente = await db.patient.findFirstOrThrow();
@@ -33,13 +33,13 @@ describe("cadastros", () => {
     });
 
     it("aceita dois pacientes no mesmo telefone", async () => {
-      await criarPaciente(admin, { name: "Maria", phone: TELEFONE });
+      await criarPaciente(admin, { name: "Maria", phone: TELEFONE, responsaveis: [] });
 
-      expect(await criarPaciente(admin, { name: "José", phone: TELEFONE })).toMatchObject({ ok: true });
+      expect(await criarPaciente(admin, { name: "José", phone: TELEFONE, responsaveis: [] })).toMatchObject({ ok: true });
     });
 
     it("encerra as sessões quando o telefone muda", async () => {
-      const criado = await criarPaciente(admin, { name: "Maria", phone: TELEFONE });
+      const criado = await criarPaciente(admin, { name: "Maria", phone: TELEFONE, responsaveis: [] });
       if (!criado.ok) throw new Error("paciente deveria existir");
       await createPatientSession(criado.value.id, TELEFONE);
 
@@ -49,7 +49,7 @@ describe("cadastros", () => {
     });
 
     it("mantém as sessões quando só o nome muda", async () => {
-      const criado = await criarPaciente(admin, { name: "Maria", phone: TELEFONE });
+      const criado = await criarPaciente(admin, { name: "Maria", phone: TELEFONE, responsaveis: [] });
       if (!criado.ok) throw new Error("paciente deveria existir");
       await createPatientSession(criado.value.id, TELEFONE);
 

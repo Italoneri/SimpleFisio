@@ -8,51 +8,139 @@ import type { CodigoEmitido } from "@/features/auth/otp";
 import { formatDiaEHora } from "@/lib/datas";
 import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
 import { parsePhoneBR } from "@/lib/telefone";
-import { atualizarPaciente, criarPaciente, gerarCodigoDeAcesso, type ErroDeCodigo } from "./cadastro";
+import {
+  atualizarPaciente,
+  criarPaciente,
+  gerarCodigoDeAcesso,
+  type CodigoDoNumero,
+  type ErroDeCodigo,
+  type ErroDePaciente,
+  type ParaQuem,
+} from "./cadastro";
 import { anonimizarPaciente, encerrarSessoes, excluirPaciente } from "./lgpd";
+import {
+  adicionarResponsavel,
+  atualizarResponsavel,
+  encerrarSessoesDoResponsavel,
+  MAX_RESPONSAVEIS,
+  removerResponsavel,
+  type DadosDoResponsavel,
+  type ErroDeResponsavel,
+} from "./responsaveis";
 
 const nome = z
   .string()
   .min(2, "Digite o nome do paciente.")
   .max(80, "O nome está muito longo (máximo de 80 letras).");
 
+const nomeDoResponsavel = z
+  .string()
+  .min(2, "Digite o nome do responsável.")
+  .max(80, "O nome do responsável está muito longo (máximo de 80 letras).");
+
 const ERRO_TELEFONE = "Confira o celular: DDD e número, por exemplo (62) 99999-1234.";
+
+const NAO_ENCONTRADO = "Paciente não encontrado. Volte para a lista de pacientes.";
+
+const ERRO_DE_RESPONSAVEL: Record<ErroDeResponsavel, string> = {
+  proibido: "Você não tem permissão para fazer isso.",
+  nao_encontrado: "Responsável não encontrado. Atualize a página.",
+  sem_contato: "O paciente precisa ter celular próprio ou pelo menos um responsável.",
+  limite: `Cada paciente pode ter até ${MAX_RESPONSAVEIS} responsáveis.`,
+  mesmo_numero_do_paciente: "Este número já é o do paciente.",
+  ja_cadastrado: "Este responsável já está cadastrado.",
+};
+
+const ERRO_DE_PACIENTE: Record<ErroDePaciente, string> = { ...ERRO_DE_RESPONSAVEL, nao_encontrado: NAO_ENCONTRADO };
 
 // No iPhone, o aplicativo instalado não divide o login com o Safari, e o código é de uso único:
 // quem entra pelo Safari e só depois instala precisaria de um código novo.
 const ROTEIRO_DA_RECEPCAO =
   "1) Peça para o paciente instalar o aplicativo na tela inicial. 2) Peça para abrir o aplicativo pelo ícone. 3) Só então digitar o celular e o código.";
 
-/** O admin só vê o código aqui, uma vez. Depois disso, só gerando outro. */
+const legivel = (code: string): string => `${code.slice(0, 3)} ${code.slice(3)}`;
+
+/** A recepção só vê o código aqui, uma vez. Depois disso, só gerando outro. */
 function avisoDoCodigo({ code, expiresAt }: CodigoEmitido): string {
-  const legivel = `${code.slice(0, 3)} ${code.slice(3)}`;
-  return `Código de entrada: ${legivel}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
+  return `Código de entrada: ${legivel(code)}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
 }
 
-type DadosValidos = { name: string; phone: string };
+/** Um código para cada número cadastrado: o do paciente e o de cada responsável. */
+function avisoDosCodigos(paciente: string, codigos: CodigoDoNumero[]): string {
+  const [primeiro] = codigos;
+  if (!primeiro) return "";
+  if (codigos.length === 1 && primeiro.para === paciente) return avisoDoCodigo(primeiro.codigo);
+  if (codigos.length === 1) return `Celular de ${primeiro.para}. ${avisoDoCodigo(primeiro.codigo)}`;
+  const lista = codigos.map(({ para, codigo }) => `${para}: ${legivel(codigo.code)}`).join("; ");
+  return `Códigos de entrada, um para cada celular: ${lista}. Valem até ${formatDiaEHora(primeiro.codigo.expiresAt)}. Anote agora: eles não aparecem de novo. ${ROTEIRO_DA_RECEPCAO}`;
+}
 
-function lerPaciente(formData: FormData): { ok: true; dados: DadosValidos } | { ok: false; erro: string } {
+type Lido<T> = { ok: true; dados: T } | { ok: false; erro: string };
+
+/** Celular vazio vira nulo: o paciente pode não ter celular próprio se tiver responsável. */
+function lerTelefoneOpcional(valor: string): Lido<string | null> {
+  if (valor === "") return { ok: true, dados: null };
+  const phone = parsePhoneBR(valor);
+  return phone.ok ? { ok: true, dados: phone.value } : { ok: false, erro: ERRO_TELEFONE };
+}
+
+function lerResponsavel(name: string, telefone: string): Lido<DadosDoResponsavel> {
+  const nomeValido = nomeDoResponsavel.safeParse(name);
+  if (!nomeValido.success) return { ok: false, erro: primeiroErro(nomeValido.error) };
+  const phone = parsePhoneBR(telefone);
+  if (!phone.ok) return { ok: false, erro: `Confira o celular do responsável ${nomeValido.data}: DDD e número.` };
+  return { ok: true, dados: { name: nomeValido.data, phone: phone.value } };
+}
+
+/** As linhas de responsável do cadastro; linha toda vazia é ignorada. */
+function lerResponsaveisDoCadastro(formData: FormData): Lido<DadosDoResponsavel[]> {
+  const responsaveis: DadosDoResponsavel[] = [];
+  for (let linha = 1; linha <= MAX_RESPONSAVEIS; linha += 1) {
+    const name = texto(formData, `responsavelNome${linha}`);
+    const telefone = texto(formData, `responsavelTelefone${linha}`);
+    if (name === "" && telefone === "") continue;
+    const lido = lerResponsavel(name, telefone);
+    if (!lido.ok) return lido;
+    responsaveis.push(lido.dados);
+  }
+  return { ok: true, dados: responsaveis };
+}
+
+function lerPaciente(formData: FormData): Lido<{ name: string; phone: string | null }> {
   const name = nome.safeParse(texto(formData, "nome"));
   if (!name.success) return { ok: false, erro: primeiroErro(name.error) };
-
-  const phone = parsePhoneBR(texto(formData, "telefone"));
-  if (!phone.ok) return { ok: false, erro: ERRO_TELEFONE };
-  return { ok: true, dados: { name: name.data, phone: phone.value } };
+  const phone = lerTelefoneOpcional(texto(formData, "telefone"));
+  if (!phone.ok) return phone;
+  return { ok: true, dados: { name: name.data, phone: phone.dados } };
 }
+
+function lerId(formData: FormData, campo = "id"): string {
+  const id = z.string().min(1).max(40).safeParse(texto(formData, campo));
+  if (!id.success) redirect("/admin/pacientes");
+  return id.data;
+}
+
+const plural = (quantidade: number, um: string, varios: string): string =>
+  `${quantidade} ${quantidade === 1 ? um : varios}`;
+
+const textoDosRemovidos = ({ sessoes, aparelhos }: { sessoes: number; aparelhos: number }): string =>
+  `${plural(sessoes, "sessão encerrada", "sessões encerradas")} e ${plural(aparelhos, "aparelho removido", "aparelhos removidos")} dos lembretes.`;
 
 export async function criarPacienteAction(
   _anterior: EstadoFormulario,
   formData: FormData,
 ): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
-  const lido = lerPaciente(formData);
-  if (!lido.ok) return { erro: lido.erro };
+  const paciente = lerPaciente(formData);
+  if (!paciente.ok) return { erro: paciente.erro };
+  const responsaveis = lerResponsaveisDoCadastro(formData);
+  if (!responsaveis.ok) return { erro: responsaveis.erro };
 
-  const resultado = await criarPaciente(session, lido.dados);
-  if (!resultado.ok) return { erro: "Você não tem permissão para cadastrar pacientes." };
+  const resultado = await criarPaciente(session, { ...paciente.dados, responsaveis: responsaveis.dados });
+  if (!resultado.ok) return { erro: ERRO_DE_PACIENTE[resultado.error] };
 
   revalidatePath("/admin/pacientes");
-  return { aviso: `${lido.dados.name} foi cadastrado(a). ${avisoDoCodigo(resultado.value.codigo)}` };
+  return { aviso: `${paciente.dados.name} foi cadastrado(a). ${avisoDosCodigos(paciente.dados.name, resultado.value.codigos)}` };
 }
 
 export async function atualizarPacienteAction(
@@ -60,27 +148,15 @@ export async function atualizarPacienteAction(
   formData: FormData,
 ): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
-  const id = z.string().min(1).max(40).safeParse(texto(formData, "id"));
+  const id = lerId(formData);
   const lido = lerPaciente(formData);
-  if (!id.success) redirect("/admin/pacientes");
   if (!lido.ok) return { erro: lido.erro };
 
-  const resultado = await atualizarPaciente(session, id.data, lido.dados);
-  if (!resultado.ok) return { erro: "Paciente não encontrado. Atualize a página." };
+  const resultado = await atualizarPaciente(session, id, lido.dados);
+  if (!resultado.ok) return { erro: ERRO_DE_PACIENTE[resultado.error] };
 
-  revalidatePath("/admin/pacientes");
+  revalidatePath(`/admin/pacientes/${id}`);
   return { aviso: "Dados salvos." };
-}
-
-const NAO_ENCONTRADO = "Paciente não encontrado. Volte para a lista de pacientes.";
-
-const plural = (quantidade: number, um: string, varios: string): string =>
-  `${quantidade} ${quantidade === 1 ? um : varios}`;
-
-function lerId(formData: FormData): string {
-  const id = z.string().min(1).max(40).safeParse(texto(formData, "id"));
-  if (!id.success) redirect("/admin/pacientes");
-  return id.data;
 }
 
 const ERRO_DE_CODIGO: Record<ErroDeCodigo, string> = {
@@ -89,14 +165,81 @@ const ERRO_DE_CODIGO: Record<ErroDeCodigo, string> = {
   inativo: "Este paciente está inativo e não pode receber código.",
 };
 
+/** O formulário manda "paciente" ou o id do responsável. */
+function lerParaQuem(formData: FormData): ParaQuem {
+  const para = texto(formData, "para");
+  return para === "" || para === "paciente" ? "paciente" : { guardianId: lerId(formData, "para") };
+}
+
 export async function gerarCodigoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
   const id = lerId(formData);
-  const resultado = await gerarCodigoDeAcesso(session, id);
+  const resultado = await gerarCodigoDeAcesso(session, id, lerParaQuem(formData));
   if (!resultado.ok) return { erro: ERRO_DE_CODIGO[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);
   return { aviso: avisoDoCodigo(resultado.value) };
+}
+
+export async function adicionarResponsavelAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const lido = lerResponsavel(texto(formData, "nome"), texto(formData, "telefone"));
+  if (!lido.ok) return { erro: lido.erro };
+
+  const resultado = await adicionarResponsavel(session, id, lido.dados);
+  if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
+
+  revalidatePath(`/admin/pacientes/${id}`);
+  return { aviso: `${lido.dados.name} agora acompanha este paciente. ${avisoDoCodigo(resultado.value.codigo)}` };
+}
+
+export async function atualizarResponsavelAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const guardianId = lerId(formData, "responsavel");
+  const lido = lerResponsavel(texto(formData, "nome"), texto(formData, "telefone"));
+  if (!lido.ok) return { erro: lido.erro };
+
+  const resultado = await atualizarResponsavel(session, id, guardianId, lido.dados);
+  if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
+
+  revalidatePath(`/admin/pacientes/${id}`);
+  const { codigo } = resultado.value;
+  return { aviso: codigo ? `Dados salvos. O número antigo perdeu o acesso. ${avisoDoCodigo(codigo)}` : "Dados salvos." };
+}
+
+export async function removerResponsavelAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const resultado = await removerResponsavel(session, id, lerId(formData, "responsavel"));
+  if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
+
+  revalidatePath(`/admin/pacientes/${id}`);
+  redirect(`/admin/pacientes/${id}`);
+}
+
+export async function encerrarSessoesDoResponsavelAction(
+  _anterior: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const id = lerId(formData);
+  const resultado = await encerrarSessoesDoResponsavel(session, id, lerId(formData, "responsavel"));
+  if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
+
+  return {
+    aviso: `${textoDosRemovidos(resultado.value)} O responsável precisa entrar de novo com um código novo.`,
+  };
 }
 
 export async function encerrarSessoesAction(
@@ -107,10 +250,7 @@ export async function encerrarSessoesAction(
   const resultado = await encerrarSessoes(session, lerId(formData));
   if (!resultado.ok) return { erro: NAO_ENCONTRADO };
 
-  const { sessoes, aparelhos } = resultado.value;
-  const encerradas = plural(sessoes, "sessão encerrada", "sessões encerradas");
-  const removidos = plural(aparelhos, "aparelho removido", "aparelhos removidos");
-  return { aviso: `${encerradas} e ${removidos} dos lembretes. O paciente precisa entrar de novo com o código.` };
+  return { aviso: `${textoDosRemovidos(resultado.value)} O paciente precisa entrar de novo com o código.` };
 }
 
 export async function anonimizarPacienteAction(

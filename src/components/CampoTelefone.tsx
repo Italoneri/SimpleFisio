@@ -4,10 +4,11 @@ import { useState } from "react";
 import { mascararTelefone } from "@/lib/telefone";
 import { Campo } from "./Campo";
 
-type CampoTelefoneProps = { name?: string; rotulo?: string; valorInicial?: string; obrigatorio?: boolean };
+type CampoTelefoneProps = { name?: string; id?: string; rotulo?: string; valorInicial?: string; obrigatorio?: boolean };
 
 export function CampoTelefone({
   name = "telefone",
+  id,
   rotulo = "Número do celular com DDD",
   valorInicial = "",
   obrigatorio = true,
@@ -17,6 +18,7 @@ export function CampoTelefone({
   return (
     <Campo
       name={name}
+      id={id}
       rotulo={rotulo}
       ajuda="Exemplo: (62) 99999-1234"
       type="tel"

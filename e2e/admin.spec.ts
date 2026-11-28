@@ -83,6 +83,61 @@ test.describe("painel do admin", () => {
     await contexto.close();
   });
 
+  test("cadastra paciente com responsável e mostra um código para cada celular", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes");
+    await page.getByLabel("Nome completo").fill("Raimundo Costa");
+    await page.getByLabel("Nome do responsável 1").fill("Ana Filha");
+    await page.getByLabel("Celular do responsável 1").fill("62900000077");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+
+    await expect(page.getByRole("status")).toContainText("Celular de Ana Filha. Código de entrada:");
+    await expect(linhaDe(page, "Raimundo Costa")).toContainText("Sem celular próprio");
+    await expect(linhaDe(page, "Raimundo Costa")).toContainText("1 responsável");
+  });
+
+  test("responsável entra com o código do celular dele e vê as consultas de quem acompanha", async ({ page, browser }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
+    // O celular do casal Maria e José passa a acompanhar também a Antônia.
+    await page.getByLabel("Nome do novo responsável").fill("Maria das Dores Silva");
+    await page.getByLabel("Celular do novo responsável").fill("62900000001");
+    await page.getByRole("button", { name: "Adicionar responsável" }).click();
+    await expect(page.getByRole("status")).toContainText("agora acompanha este paciente");
+    const codigo = await codigoDoAviso(page);
+    await esperarSemViolacoesDeAcessibilidade(page);
+
+    const contexto = await browser.newContext();
+    const responsavel = await contexto.newPage();
+    await abrirTelaDoCodigoDaClinica(responsavel, "62900000001");
+    await responsavel.getByLabel("Código de 6 números").fill(codigo);
+    await responsavel.getByRole("button", { name: "Entrar", exact: true }).click();
+
+    await expect(responsavel.getByRole("heading", { name: "De quem você quer ver as consultas?" })).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(responsavel);
+    await responsavel.getByRole("button", { name: "Antônia — você acompanha" }).click();
+    await responsavel.waitForURL("**/inicio");
+    await expect(responsavel.getByRole("heading", { name: "Consultas de Antônia" })).toBeVisible();
+    await expect(responsavel.getByText("Olá,")).toHaveCount(0);
+    await contexto.close();
+  });
+
+  test("remove o responsável com confirmação em página própria", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
+    await page.getByLabel("Nome do novo responsável").fill("Ana Filha");
+    await page.getByLabel("Celular do novo responsável").fill("62900000077");
+    await page.getByRole("button", { name: "Adicionar responsável" }).click();
+    await expect(page.getByRole("status")).toContainText("agora acompanha este paciente");
+
+    await page.getByRole("link", { name: /Remover responsável/ }).click();
+    await expect(page.getByRole("heading", { name: /Remover Ana Filha como responsável/ })).toBeVisible();
+    await page.getByRole("button", { name: "Remover responsável" }).click();
+
+    await page.waitForURL(new RegExp(`/admin/pacientes/${cenario.antoniaId}$`));
+    await expect(page.getByText("Nenhum responsável cadastrado.")).toBeVisible();
+  });
+
   test("responde igual ao código errado, tenha o número código da clínica ou não", async ({ page, browser }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
@@ -109,7 +164,7 @@ test.describe("painel do admin", () => {
   test("gera novo código na página do paciente e mostra a validade", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
-    const secao = page.getByRole("region", { name: "Código de entrada" });
+    const secao = page.getByRole("region", { name: "Códigos de entrada" });
     await expect(secao).toContainText("Nenhum código ativo");
 
     await secao.getByRole("button", { name: "Gerar novo código" }).click();

@@ -3,6 +3,7 @@ import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { err, ok, type Result } from "@/lib/result";
+import { pacientesDoTelefone } from "./otp";
 
 export type PatientSession = {
   kind: "PATIENT";
@@ -132,20 +133,16 @@ export async function destroySession(sessionId: string): Promise<void> {
   await db.session.deleteMany({ where: { id: sessionId } });
 }
 
-export async function revokePatientSessions(patientId: string): Promise<number> {
-  const { count } = await db.session.deleteMany({ where: { patientId } });
-  return count;
-}
-
-/** Troca o paciente da sessão, só entre pacientes ativos do telefone confirmado por OTP. */
+/**
+ * Troca o paciente da sessão, só entre os pacientes que o telefone confirmado alcança: os do
+ * próprio celular e os que ele acompanha como responsável.
+ */
 export async function switchPatient(
   session: PatientSession,
   patientId: string,
 ): Promise<Result<void, "forbidden">> {
-  const destino = await db.patient.findFirst({
-    where: { id: patientId, phone: session.verifiedPhone, active: true, anonymizedAt: null },
-    select: { id: true },
-  });
+  const alcancados = await pacientesDoTelefone(session.verifiedPhone);
+  const destino = alcancados.find((paciente) => paciente.id === patientId);
   if (!destino) return err("forbidden");
 
   await db.session.update({ where: { id: session.sessionId }, data: { patientId: destino.id } });

@@ -189,6 +189,18 @@ describe("job de lembretes", () => {
   });
 
   describe("paciente sem destino ou removido", () => {
+    it("envia, em terceira pessoa, o aviso do paciente sem celular próprio que tem responsável", async () => {
+      await db.patient.update({ where: { id: patientId }, data: { phone: null } });
+      await db.patientGuardian.create({ data: { patientId, name: "Ana Filha", phone: "+5562900000088" } });
+      await consultaMarcada();
+
+      const resumo = await executarJob(MARCADA_EM, canal);
+
+      expect(resumo).toMatchObject({ enviados: 1, ignorados: 0 });
+      expect(canal.enviados[0].para).toEqual({ patientId, phone: null });
+      expect(canal.enviados[0].mensagem.body).toMatch(/^A Clínica Teste marcou uma consulta para Maria: /);
+    });
+
     it("marca SEM_DESTINO quando o canal não tem para onde enviar", async () => {
       await consultaMarcada();
 

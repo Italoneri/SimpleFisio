@@ -20,6 +20,8 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 | Entrada do paciente só pelo código de 6 números que a recepção gera (24 h, uso único, 5 tentativas); sem SMS | `src/features/auth/otp.ts`, `src/features/pacientes/cadastro.ts` | `otp.int.test.ts`, `cadastro.int.test.ts`, `e2e/entrada.spec.ts`, `e2e/admin.spec.ts` |
 | Limite por IP só das tentativas erradas (20 em 15 min) | `src/features/auth/limites.ts`, `verifyOtp` em `otp.ts` | `limites.int.test.ts`, `otp.int.test.ts` |
 | Celular compartilhado: tela "Quem é você?" e "Trocar de pessoa" | `src/app/(paciente)/entrar/quem/page.tsx`, `switchPatient` em `sessao.ts` | `sessao.int.test.ts`, `e2e/entrada.spec.ts`, `e2e/paciente.spec.ts` |
+| Responsáveis (até 3): entram pelo próprio celular, veem as consultas de quem acompanham ("De quem você quer ver as consultas?", "Consultas de Maria") e recebem os avisos | `src/features/pacientes/responsaveis.ts`, `pacientesDoTelefone` em `otp.ts`, `src/features/auth/escolha.ts`, `salvarInscricao` em `src/features/lembretes/inscricao.ts` | `responsaveis.int.test.ts`, `escolha.test.ts`, `route.int.test.ts`, `e2e/admin.spec.ts` |
+| Número que perde o acesso (responsável removido, celular trocado, paciente anonimizado ou excluído) | `retirarAcessoDoNumero` em `src/features/pacientes/responsaveis.ts` | `responsaveis.int.test.ts`, `cadastro.int.test.ts`, `lgpd.int.test.ts` |
 | Sessão própria, token guardado só como hash | `src/features/auth/sessao.ts` | `sessao.int.test.ts` |
 | Entrada da equipe com e-mail e senha (argon2id) | `src/features/auth/loginEquipe.ts`, `senha.ts` | `sessao.int.test.ts`, `senha.test.ts` |
 | Toda página e action confere o perfil antes de qualquer coisa | `requirePatient` e `requireStaff` em `src/features/auth/http.ts` | `e2e/admin.spec.ts` ("autorização entre perfis"), `e2e/lgpd.spec.ts` |
@@ -30,7 +32,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 | O que | Código | Teste |
 | --- | --- | --- |
-| Textos sem link, só com primeiro nome, dia, horário e clínica | `src/features/lembretes/textos.ts` | `textos.test.ts` |
+| Textos sem link, só com primeiro nome, dia, horário e clínica; em terceira pessoa quando o paciente tem responsável | `src/features/lembretes/textos.ts` | `textos.test.ts`, `job.int.test.ts` |
 | Fila com chave única por lembrete | `src/features/lembretes/fila.ts` | `job.int.test.ts` |
 | Job que cria, reserva e envia; rodar duas vezes não duplica | `src/features/lembretes/job.ts` | `job.int.test.ts` |
 | Rota de cron protegida por segredo | `src/app/api/cron/lembretes/route.ts` | `route.int.test.ts` |
@@ -73,13 +75,14 @@ O histórico não é prontuário: não há campo para anotação clínica.
 
 | O que | Código | Teste |
 | --- | --- | --- |
-| Do paciente só existem nome e celular | `model Patient` em `prisma/schema.prisma` | `cadastros.int.test.ts` |
-| Resposta igual para número cadastrado ou não | `requestOtp` em `src/features/auth/otp.ts` | `otp.int.test.ts`, `e2e/entrada.spec.ts` |
+| Do paciente: nome e celular; do responsável (opcional): nome e celular | `model Patient` e `model PatientGuardian` em `prisma/schema.prisma` | `cadastros.int.test.ts`, `cadastro.int.test.ts` |
+| Responsável cadastrado só com autorização do paciente ou do responsável legal (aviso na tela) | `src/app/(equipe)/admin/pacientes/` | `e2e/admin.spec.ts` |
+| Resposta igual para número cadastrado ou não | `informarTelefone` em `src/features/auth/actions.ts`, `verifyOtp` em `otp.ts` | `otp.int.test.ts`, `e2e/entrada.spec.ts` |
 | Telefone, código e token nunca vão para o log | `maskPhoneForLog` em `src/lib/telefone.ts`, `src/lib/logger.ts` | `telefone.test.ts` |
 | Cabeçalhos de segurança (CSP com nonce, HSTS, sem cache) | `src/proxy.ts` | — |
 | Segredos só em variáveis de ambiente, validadas | `src/lib/env.ts` | — |
 | Auditoria de quem fez o quê, sem telefone | `src/features/auditoria/`, `src/app/(equipe)/admin/auditoria/page.tsx` | `lgpd.int.test.ts`, `e2e/lgpd.spec.ts` |
-| Exportar, encerrar sessões, anonimizar e excluir | `src/features/pacientes/lgpd.ts`, `src/app/(equipe)/admin/pacientes/[id]/` | `lgpd.int.test.ts`, `e2e/lgpd.spec.ts` |
+| Exportar (com os responsáveis), encerrar sessões (do celular próprio ou de um responsável), anonimizar e excluir sem derrubar o responsável nos outros pacientes | `src/features/pacientes/lgpd.ts`, `responsaveis.ts`, `src/app/(equipe)/admin/pacientes/[id]/` | `lgpd.int.test.ts`, `responsaveis.int.test.ts`, `e2e/lgpd.spec.ts` |
 | Página de privacidade pública, em linguagem simples | `src/app/(paciente)/privacidade/page.tsx` | `e2e/paciente.spec.ts` |
 | Tela "Como saber se é mesmo a clínica?" | `src/app/(paciente)/e-a-clinica/page.tsx` | `e2e/paciente.spec.ts` |
 

@@ -3,7 +3,8 @@ import { COOKIE_SESSAO, resolveSession } from "@/features/auth/sessao";
 import { esquemaDaInscricao, salvarInscricao } from "@/features/lembretes/inscricao";
 import { logger } from "@/lib/logger";
 
-// Guarda a inscrição de push do aparelho para o paciente da sessão (tela /notificacoes).
+// Guarda a inscrição de push do aparelho para todas as pessoas que o celular da sessão alcança
+// (tela /notificacoes e reenvio silencioso no Início).
 // Rotas respondem com status em vez de redirecionar, por isso a sessão é lida do pedido aqui.
 
 const SEM_CACHE = { "Cache-Control": "no-store" };
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const inscricao = esquemaDaInscricao.safeParse(await lerCorpo(request));
   if (!inscricao.success) return recusar(400, "inscrição inválida");
 
-  await salvarInscricao(session.patientId, inscricao.data);
-  logger.info("push.inscricao", { patientId: session.patientId });
+  const pacientes = await salvarInscricao(session.verifiedPhone, inscricao.data);
+  logger.info("push.inscricao", { patientId: session.patientId, pacientes });
   return Response.json({ ok: true }, { headers: SEM_CACHE });
 }

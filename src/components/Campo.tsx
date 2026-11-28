@@ -5,13 +5,16 @@ export const CLASSES_CAMPO =
 
 type CampoProps = ComponentProps<"input"> & { rotulo: string; ajuda?: string; name: string };
 
-/** Campo de texto com rótulo sempre visível (nunca só placeholder). */
-export function Campo({ rotulo, ajuda, name, className, ...resto }: CampoProps) {
-  const idAjuda = ajuda ? `${name}-ajuda` : undefined;
+/**
+ * Campo de texto com rótulo sempre visível (nunca só placeholder). O `id` é o `name`, a menos que
+ * a página tenha dois campos com o mesmo nome (vários formulários): aí cada um recebe um `id`.
+ */
+export function Campo({ rotulo, ajuda, name, id = name, className, ...resto }: CampoProps) {
+  const idAjuda = ajuda ? `${id}-ajuda` : undefined;
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={name} className="text-lg font-bold">
+      <label htmlFor={id} className="text-lg font-bold">
         {rotulo}
       </label>
       {ajuda ? (
@@ -20,7 +23,7 @@ export function Campo({ rotulo, ajuda, name, className, ...resto }: CampoProps) 
         </p>
       ) : null}
       <input
-        id={name}
+        id={id}
         name={name}
         aria-describedby={idAjuda}
         className={`${CLASSES_CAMPO} ${className ?? ""}`.trim()}

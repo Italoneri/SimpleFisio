@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pacientesDoTelefone } from "@/features/auth/otp";
 import { db } from "@/lib/db";
 
 // O servidor faz um POST para o endpoint guardado a cada lembrete. Aceitar qualquer endereço
@@ -29,12 +30,23 @@ export const esquemaDaInscricao = z.object({
 
 export type InscricaoDoNavegador = z.infer<typeof esquemaDaInscricao>;
 
-/** Idempotente: o mesmo aparelho inscrito de novo só atualiza as chaves. */
-export async function salvarInscricao(patientId: string, inscricao: InscricaoDoNavegador): Promise<void> {
+/**
+ * Inscreve o aparelho para todas as pessoas que o celular da sessão alcança: as do próprio número
+ * e as que ele acompanha como responsável. Idempotente: o mesmo aparelho inscrito de novo só
+ * atualiza as chaves. O aplicativo reenvia a cada abertura do Início, então um vínculo novo passa
+ * a valer na próxima abertura. Devolve quantas pessoas o aparelho passou a receber.
+ */
+export async function salvarInscricao(verifiedPhone: string, inscricao: InscricaoDoNavegador): Promise<number> {
   const { endpoint, keys } = inscricao;
-  await db.pushSubscription.upsert({
-    where: { patientId_endpoint: { patientId, endpoint } },
-    create: { patientId, endpoint, p256dh: keys.p256dh, auth: keys.auth },
-    update: { p256dh: keys.p256dh, auth: keys.auth },
-  });
+  const pacientes = await pacientesDoTelefone(verifiedPhone);
+  await db.$transaction(
+    pacientes.map(({ id: patientId }) =>
+      db.pushSubscription.upsert({
+        where: { patientId_endpoint: { patientId, endpoint } },
+        create: { patientId, endpoint, p256dh: keys.p256dh, auth: keys.auth, viaPhone: verifiedPhone },
+        update: { p256dh: keys.p256dh, auth: keys.auth, viaPhone: verifiedPhone },
+      }),
+    ),
+  );
+  return pacientes.length;
 }

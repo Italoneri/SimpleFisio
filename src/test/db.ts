@@ -10,6 +10,7 @@ const TABELAS = [
   "AuditLog",
   "Appointment",
   "AppointmentSeries",
+  "PatientGuardian",
   "Patient",
   "User",
   "ClinicSettings",
@@ -42,7 +43,7 @@ export async function criarAdmin(): Promise<{ id: string }> {
 
 export async function criarPaciente(
   nome = "Maria das Dores",
-  phone = "+5562900000001",
+  phone: string | null = "+5562900000001",
 ): Promise<{ id: string }> {
   return db.patient.create({ data: { name: nome, phone }, select: { id: true } });
 }

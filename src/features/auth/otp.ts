@@ -13,7 +13,7 @@ export const CODIGO_CLINICA_VALIDADE_HORAS = 24;
 
 const PREFIXO_DO_LIMITE = "codigo:ip";
 
-export type PacienteDoNumero = { id: string; firstName: string };
+export type PacienteDoNumero = { id: string; firstName: string; fullName: string; acompanha: boolean };
 
 export type VerifyOtpResult =
   | { status: "ok"; patients: PacienteDoNumero[] }
@@ -39,14 +39,35 @@ function hashesIguais(a: string, b: string): boolean {
   return bufferA.length === bufferB.length && timingSafeEqual(bufferA, bufferB);
 }
 
-export async function pacientesDoTelefone(phone: string): Promise<PacienteDoNumero[]> {
-  const pacientes = await db.patient.findMany({
-    where: { phone, active: true, anonymizedAt: null },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-    take: 10,
+/** Um cuidador pode acompanhar muitos pacientes: nenhum pode ficar de fora da lista. */
+const MAX_PACIENTES_DO_NUMERO = 50;
+
+/**
+ * Pacientes ativos que o número alcança: os que têm este celular e os que têm um responsável com
+ * este celular. `acompanha` diz que o número é de responsável, e não o celular do próprio paciente.
+ * `exceto` serve para saber se o número ainda alcança alguém além de um paciente.
+ */
+export async function pacientesDoTelefone(
+  phone: string,
+  opcoes: { tx?: Tx; exceto?: string } = {},
+): Promise<PacienteDoNumero[]> {
+  const pacientes = await (opcoes.tx ?? db).patient.findMany({
+    where: {
+      id: opcoes.exceto ? { not: opcoes.exceto } : undefined,
+      active: true,
+      anonymizedAt: null,
+      OR: [{ phone }, { guardians: { some: { phone } } }],
+    },
+    select: { id: true, name: true, phone: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: MAX_PACIENTES_DO_NUMERO,
   });
-  return pacientes.map((p) => ({ id: p.id, firstName: primeiroNome(p.name ?? "") }));
+  return pacientes.map((p) => ({
+    id: p.id,
+    firstName: primeiroNome(p.name ?? ""),
+    fullName: p.name ?? "",
+    acompanha: p.phone !== phone,
+  }));
 }
 
 export async function invalidateClinicCodes(tx: Tx, phone: string, agora = new Date()): Promise<void> {

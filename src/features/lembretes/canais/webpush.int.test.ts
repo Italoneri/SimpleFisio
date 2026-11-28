@@ -22,7 +22,7 @@ describe("WebPushChannel", () => {
   });
 
   const inscrever = (endpoint: string) =>
-    db.pushSubscription.create({ data: { patientId, endpoint, p256dh: "chave", auth: "segredo" } });
+    db.pushSubscription.create({ data: { patientId, endpoint, p256dh: "chave", auth: "segredo", viaPhone: "+5562900000001" } });
 
   it("envia para todos os aparelhos do paciente", async () => {
     await inscrever("https://push.example/a");

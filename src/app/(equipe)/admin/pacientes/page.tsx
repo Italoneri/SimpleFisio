@@ -8,11 +8,13 @@ import { lerTexto } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
 import { criarPacienteAction } from "@/features/pacientes/actions";
 import { listarPacientes } from "@/features/pacientes/cadastro";
+import { MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
 import { formatPhoneDisplay } from "@/lib/telefone";
 
 export const metadata: Metadata = { title: "Pacientes" };
 
 const CELULA = "border-b border-borda px-3 py-2 text-left";
+const LINHAS_DE_RESPONSAVEL = Array.from({ length: MAX_RESPONSAVEIS }, (_, i) => i + 1);
 
 export default async function PaginaPacientes({ searchParams }: PageProps<"/admin/pacientes">) {
   await requireStaff(["ADMIN"]);
@@ -37,11 +39,28 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
         </h2>
         <p>
           Guardamos apenas o nome e o celular. O paciente entra no aplicativo com este número. Ao cadastrar, aparece
-          um código de entrada para você passar a ele.
+          um código de entrada para cada celular cadastrado, para você passar a cada um.
         </p>
         <FormularioDeAcao acao={criarPacienteAction} rotuloDoBotao="Cadastrar" rotuloEnviando="Cadastrando…">
           <Campo name="nome" rotulo="Nome completo" autoComplete="off" required />
-          <CampoTelefone rotulo="Celular com DDD" />
+          <CampoTelefone rotulo="Celular com DDD (pode ficar vazio se houver responsável)" obrigatorio={false} />
+          <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-borda p-4">
+            <legend className="px-2 text-lg font-bold">Responsáveis (opcional)</legend>
+            <p>
+              Familiar ou cuidador que vê as consultas e recebe os avisos do paciente. Cadastre o responsável só com
+              a autorização do paciente ou do responsável legal.
+            </p>
+            {LINHAS_DE_RESPONSAVEL.map((linha) => (
+              <div key={linha} className="flex flex-col gap-3 border-t-2 border-borda pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+                <Campo name={`responsavelNome${linha}`} rotulo={`Nome do responsável ${linha}`} autoComplete="off" />
+                <CampoTelefone
+                  name={`responsavelTelefone${linha}`}
+                  rotulo={`Celular do responsável ${linha}`}
+                  obrigatorio={false}
+                />
+              </div>
+            ))}
+          </fieldset>
         </FormularioDeAcao>
       </section>
 
@@ -92,7 +111,12 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
                       {paciente.name}
                     </th>
                     <td data-rotulo="Celular" className={`${CELULA} whitespace-nowrap`}>
-                      {paciente.phone ? formatPhoneDisplay(paciente.phone) : "—"}
+                      {paciente.phone ? formatPhoneDisplay(paciente.phone) : "Sem celular próprio"}
+                      {paciente._count.guardians > 0 ? (
+                        <span className="block text-texto-suave">
+                          {paciente._count.guardians === 1 ? "1 responsável" : `${paciente._count.guardians} responsáveis`}
+                        </span>
+                      ) : null}
                     </td>
                     <td className={CELULA}>
                       <Link href={`/admin/pacientes/${paciente.id}`} className={classesBotaoPequeno("secundario")}>

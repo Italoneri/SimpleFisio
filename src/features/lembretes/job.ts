@@ -18,7 +18,10 @@ const LOTE = 200;
 const ENVIOS_EM_PARALELO = 5;
 const ANTECEDENCIAS_PADRAO = [1440, 120];
 
-const COM_DADOS = { appointment: true, patient: true } satisfies Prisma.ReminderInclude;
+const COM_DADOS = {
+  appointment: true,
+  patient: { include: { _count: { select: { guardians: true } } } },
+} satisfies Prisma.ReminderInclude;
 type Aviso = Prisma.ReminderGetPayload<{ include: typeof COM_DADOS }>;
 
 // ---------- 1. Criar os lembretes que entraram na janela ----------
@@ -70,7 +73,8 @@ function motivoDoLembrete(aviso: Aviso, consulta: NonNullable<Aviso["appointment
 /** Devolve por que o aviso não deve sair, ou nulo se deve ser enviado. */
 function motivoParaIgnorar(aviso: Aviso, agora: Date): string | null {
   const { patient, appointment } = aviso;
-  if (!patient.active || patient.anonymizedAt || !patient.name || !patient.phone) return "paciente removido";
+  // Paciente sem celular próprio pode ter responsável: o aviso vai para os aparelhos inscritos.
+  if (!patient.active || patient.anonymizedAt || !patient.name) return "paciente removido";
   if (DE_SERIE.includes(aviso.kind)) return null;
   if (!appointment) return "consulta removida";
   if (aviso.kind === "CANCELADA") return null;
@@ -92,9 +96,10 @@ async function enviarComSeguranca(canal: NotificationChannel, aviso: Aviso, agor
     startsAt: aviso.appointment?.startsAt,
     resumo: aviso.summary ?? undefined,
     agora,
+    terceiraPessoa: aviso.patient._count.guardians > 0,
   });
   try {
-    return await canal.send(mensagem, { patientId: aviso.patientId, phone: aviso.patient.phone ?? "" });
+    return await canal.send(mensagem, { patientId: aviso.patientId, phone: aviso.patient.phone });
   } catch (erro) {
     // Um canal com defeito não pode derrubar o job nem travar os outros avisos.
     return { status: "failed", error: mensagemDoErro(erro), retryable: true };

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Botao } from "@/components/Botao";
 import { CascaPublica } from "@/components/CascaPublica";
 import { escolherPaciente } from "@/features/auth/actions";
+import { rotulosDaEscolha, tituloDaEscolha } from "@/features/auth/escolha";
 import { getPendingPhone, getSession, ROTA_ENTRAR_PACIENTE } from "@/features/auth/http";
 import { pacientesDoTelefone } from "@/features/auth/otp";
 
@@ -21,20 +22,25 @@ export default async function PaginaQuem() {
 
   const pacientes = await pacientesDoTelefone(telefone);
   if (pacientes.length === 0) redirect(ROTA_ENTRAR_PACIENTE);
+  const acompanhaAlguem = pacientes.some((paciente) => paciente.acompanha);
 
   return (
     <CascaPublica>
       <div className="flex flex-col gap-3">
-        <h1 className="text-3xl font-bold">Quem é você?</h1>
-        <p className="text-lg">Mais de uma pessoa usa este celular. Toque no seu nome.</p>
+        <h1 className="text-3xl font-bold">{tituloDaEscolha(pacientes)}</h1>
+        <p className="text-lg">
+          {acompanhaAlguem
+            ? "Este celular vê as consultas de mais de uma pessoa. Toque no nome."
+            : "Mais de uma pessoa usa este celular. Toque no seu nome."}
+        </p>
       </div>
 
       <ul className="flex flex-col gap-4">
-        {pacientes.map((paciente) => (
-          <li key={paciente.id}>
+        {rotulosDaEscolha(pacientes).map((opcao) => (
+          <li key={opcao.id}>
             <form action={escolherPaciente}>
-              <input type="hidden" name="patientId" value={paciente.id} />
-              <Botao className="text-2xl">{paciente.firstName}</Botao>
+              <input type="hidden" name="patientId" value={opcao.id} />
+              <Botao className="text-2xl">{opcao.rotulo}</Botao>
             </form>
           </li>
         ))}

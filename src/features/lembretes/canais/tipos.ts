@@ -1,7 +1,8 @@
 /** Texto pronto para enviar. Montado em textos.ts: sem links e com o mínimo de dados. */
 export type ReminderMessage = { title: string; body: string };
 
-export type Recipient = { patientId: string; phone: string };
+/** `phone` é nulo quando o paciente não tem celular próprio e só os responsáveis recebem. */
+export type Recipient = { patientId: string; phone: string | null };
 
 export type SendResult =
   | { status: "sent" }

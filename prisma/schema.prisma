@@ -1,5 +1,6 @@
 // Modelo de dados do SimpleFisio.
-// Do paciente guardamos APENAS nome e telefone (RNF01). Não adicione campos pessoais aqui.
+// Do paciente guardamos APENAS nome e telefone, e dos responsáveis dele também só nome e telefone
+// (RNF01). Não adicione campos pessoais aqui.
 
 generator client {
   provider = "prisma-client"
@@ -83,7 +84,25 @@ model Patient {
   appointments      Appointment[]
   pushSubscriptions PushSubscription[]
   reminders         Reminder[]
+  guardians         PatientGuardian[]
 
+  @@index([phone])
+}
+
+/// Familiar ou cuidador que vê as consultas do paciente e recebe os avisos dele.
+/// No máximo 3 por paciente e nunca o próprio celular do paciente (checado pela aplicação).
+/// O mesmo responsável pode acompanhar vários pacientes.
+model PatientGuardian {
+  id        String   @id @default(cuid())
+  patientId String
+  name      String
+  /// E.164
+  phone     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, phone])
   @@index([phone])
 }
 
@@ -170,6 +189,9 @@ model PushSubscription {
   endpoint  String
   p256dh    String
   auth      String
+  /// Celular (E.164) da sessão em que o aparelho foi inscrito: o do paciente ou o de um responsável.
+  /// Quando esse número perde o acesso ao paciente, a inscrição sai junto.
+  viaPhone  String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)

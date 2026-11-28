@@ -10,6 +10,7 @@ import { anonimizarPaciente, encerrarSessoes, excluirPaciente, exportarPaciente 
 
 const TELEFONE = "+5562900000001";
 const OUTRO_TELEFONE = "+5562900000002";
+const TELEFONE_DA_FILHA = "+5562900000077";
 const AGORA = new Date("2026-11-20T15:00:00Z");
 const DIA = 24 * 60;
 const ONTEM = somarMinutos(AGORA, -DIA);
@@ -28,7 +29,7 @@ describe("LGPD", () => {
   let joseId: string;
 
   async function cadastrar(name: string, phone: string): Promise<string> {
-    const criado = await criarPaciente(admin, { name, phone });
+    const criado = await criarPaciente(admin, { name, phone, responsaveis: [] });
     if (!criado.ok) throw new Error("paciente deveria ter sido cadastrado");
     return criado.value.id;
   }
@@ -39,10 +40,19 @@ describe("LGPD", () => {
     return marcada.value.id;
   }
 
-  const inscrever = (patientId: string, aparelho: string) =>
+  const inscrever = (patientId: string, aparelho: string, viaPhone = TELEFONE) =>
     db.pushSubscription.create({
-      data: { patientId, endpoint: `https://fcm.googleapis.com/fcm/send/${aparelho}`, p256dh: "p", auth: "a" },
+      data: { patientId, endpoint: `https://fcm.googleapis.com/fcm/send/${aparelho}`, p256dh: "p", auth: "a", viaPhone },
     });
+
+  /** Filha responsável pela Maria e pelo José, com sessão vendo a Maria e aparelho nos dois. */
+  async function filhaQueAcompanhaOsDois(): Promise<{ token: string }> {
+    for (const patientId of [mariaId, joseId]) {
+      await db.patientGuardian.create({ data: { patientId, name: "Ana Filha", phone: TELEFONE_DA_FILHA } });
+      await inscrever(patientId, "aparelho-da-filha", TELEFONE_DA_FILHA);
+    }
+    return createPatientSession(mariaId, TELEFONE_DA_FILHA, AGORA);
+  }
 
   const desafioOtp = (phone: string) =>
     db.otpChallenge.create({ data: { phone, codeHash: "hash", expiresAt: somarMinutos(AGORA, 10) } });
@@ -98,7 +108,7 @@ describe("LGPD", () => {
 
     it("não mexe em outro paciente", async () => {
       await createPatientSession(joseId, OUTRO_TELEFONE, AGORA);
-      await inscrever(joseId, "aparelho-do-jose");
+      await inscrever(joseId, "aparelho-do-jose", OUTRO_TELEFONE);
       await desafioOtp(OUTRO_TELEFONE);
       const consultaDoJose = await marcar(joseId, AMANHA);
 
@@ -115,6 +125,16 @@ describe("LGPD", () => {
       expect(await db.appointment.findUniqueOrThrow({ where: { id: consultaDoJose } })).toMatchObject({
         status: "AGENDADA",
       });
+    });
+
+    it("não derruba a filha responsável no outro paciente, e apaga todos os aparelhos e responsáveis da Maria", async () => {
+      const { token } = await filhaQueAcompanhaOsDois();
+
+      await anonimizarPaciente(admin, mariaId, AGORA);
+
+      expect(await resolveSession(token, AGORA)).toMatchObject({ patientId: joseId, verifiedPhone: TELEFONE_DA_FILHA });
+      expect(await db.pushSubscription.findMany({ select: { patientId: true } })).toEqual([{ patientId: joseId }]);
+      expect(await db.patientGuardian.findMany({ select: { patientId: true } })).toEqual([{ patientId: joseId }]);
     });
 
     it("recusa anonimizar duas vezes", async () => {
@@ -160,6 +180,15 @@ describe("LGPD", () => {
       expect(await auditoriaDoPaciente(joseId)).toHaveLength(1);
     });
 
+    it("não derruba a filha responsável no outro paciente", async () => {
+      const { token } = await filhaQueAcompanhaOsDois();
+
+      await excluirPaciente(admin, mariaId);
+
+      expect(await resolveSession(token, AGORA)).toMatchObject({ patientId: joseId });
+      expect(await db.pushSubscription.count({ where: { viaPhone: TELEFONE_DA_FILHA } })).toBe(1);
+    });
+
     it("exclui também um paciente já anonimizado", async () => {
       await anonimizarPaciente(admin, mariaId, AGORA);
 
@@ -174,7 +203,7 @@ describe("LGPD", () => {
       await createPatientSession(mariaId, TELEFONE, AGORA);
       await inscrever(mariaId, "aparelho-1");
       await createPatientSession(joseId, OUTRO_TELEFONE, AGORA);
-      await inscrever(joseId, "aparelho-do-jose");
+      await inscrever(joseId, "aparelho-do-jose", OUTRO_TELEFONE);
 
       const resultado = await encerrarSessoes(admin, mariaId);
 
@@ -192,6 +221,23 @@ describe("LGPD", () => {
 
       expect(resultado).toEqual({ ok: true, value: { sessoes: 1, aparelhos: 0 } });
       expect(await resolveSession(token, AGORA)).toBeNull();
+    });
+
+    it("mantém as sessões e os aparelhos dos responsáveis", async () => {
+      const { token } = await filhaQueAcompanhaOsDois();
+      await inscrever(mariaId, "aparelho-1");
+
+      expect(await encerrarSessoes(admin, mariaId)).toEqual({ ok: true, value: { sessoes: 0, aparelhos: 1 } });
+
+      expect(await resolveSession(token, AGORA)).toMatchObject({ patientId: mariaId });
+      expect(await db.pushSubscription.count({ where: { viaPhone: TELEFONE_DA_FILHA } })).toBe(2);
+    });
+
+    it("recusa paciente sem celular próprio (o botão nem aparece)", async () => {
+      await db.patientGuardian.create({ data: { patientId: mariaId, name: "Ana Filha", phone: TELEFONE_DA_FILHA } });
+      await db.patient.update({ where: { id: mariaId }, data: { phone: null } });
+
+      expect(await encerrarSessoes(admin, mariaId)).toEqual({ ok: false, error: "nao_encontrado" });
     });
 
     it("mantém o cadastro e as consultas", async () => {
@@ -214,9 +260,18 @@ describe("LGPD", () => {
       expect(exportado.value).toMatchObject({
         geradoEm: AGORA.toISOString(),
         paciente: { id: mariaId, nome: "Maria das Dores", telefone: TELEFONE },
+        responsaveis: [],
         consultas: [{ inicio: AMANHA.toISOString(), status: "AGENDADA", respostaDoPaciente: null }],
       });
       expect(exportado.value.lembretes.map((lembrete) => lembrete.tipo)).toContain("CRIADA");
+    });
+
+    it("traz os responsáveis, com nome e celular", async () => {
+      await db.patientGuardian.create({ data: { patientId: mariaId, name: "Ana Filha", phone: TELEFONE_DA_FILHA } });
+
+      const exportado = await exportarPaciente(admin, mariaId, AGORA);
+
+      expect(exportado.ok && exportado.value.responsaveis).toEqual([{ nome: "Ana Filha", telefone: TELEFONE_DA_FILHA }]);
     });
 
     it("não traz nada de outro paciente", async () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Botao } from "@/components/Botao";
+import { guardarNoServidor } from "./inscricaoNoServidor";
 
 type Estado =
   | "verificando"
@@ -13,25 +14,12 @@ type Estado =
   | "sem_suporte"
   | "erro";
 
-const ROTA_DE_INSCRICAO = "/api/push/inscricao";
-const TIMEOUT_MS = 10_000;
-
 const temSuporte = (): boolean =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 const ehIphone = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent);
 
 const estaNaTelaDeInicio = (): boolean => window.matchMedia("(display-mode: standalone)").matches;
-
-async function guardarNoServidor(inscricao: PushSubscription): Promise<boolean> {
-  const resposta = await fetch(ROTA_DE_INSCRICAO, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(inscricao.toJSON()),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  return resposta.ok;
-}
 
 async function verificar(): Promise<Estado> {
   if (!temSuporte()) {

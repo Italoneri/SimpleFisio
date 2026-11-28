@@ -161,7 +161,8 @@ e2e/              testes de ponta a ponta
 
 ## Decisões que vale conhecer
 
-- **Só nome e celular do paciente.** Nenhum outro dado pessoal é guardado, e o histórico não é prontuário.
+- **Só nome e celular do paciente e do responsável.** Nenhum outro dado pessoal é guardado, e o histórico não é prontuário.
+- **Responsáveis.** Familiar ou cuidador (até 3 por paciente, nunca o próprio celular do paciente) vê as consultas e recebe os avisos de quem acompanha. Com responsável, o celular próprio do paciente é opcional e os avisos falam do paciente em terceira pessoa ("a consulta de Maria"). Cada número tem o próprio código de entrada; quem acompanha mais de uma pessoa escolhe em "De quem você quer ver as consultas?". Remover um responsável, trocar o celular dele ou trocar o celular do paciente tira o acesso do número antigo na hora (a sessão vai para outro paciente que o número ainda acompanha, ou é apagada). **Limitação aceita:** o aparelho do responsável só passa a receber os avisos de um paciente novo depois que ele abre o aplicativo pela primeira vez após o vínculo; por isso o roteiro da recepção vale também para ele. Até lá, os avisos desse paciente podem sair sem destino.
 - **Celular não é único.** Um casal pode dividir o número; depois do código aparece "Quem é você?".
 - **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
@@ -170,6 +171,6 @@ e2e/              testes de ponta a ponta
 - **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
 - **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.
 - **"Não vou poder ir" não cancela.** Destaca a consulta no painel e a recepção decide.
-- **"Sair" não desliga os lembretes.** O aparelho continua recebendo até o admin usar "Encerrar sessões", que também remove os aparelhos.
+- **"Sair" não desliga os lembretes.** O aparelho continua recebendo até a recepção usar "Encerrar sessões" (celular próprio do paciente) ou "Encerrar sessões deste responsável", que também removem os aparelhos daquele número.
 - **Service worker sem cache.** Nenhuma página com dados de paciente fica guardada no aparelho.
 - **Fuso fixo** `America/Sao_Paulo`; o banco guarda em UTC.

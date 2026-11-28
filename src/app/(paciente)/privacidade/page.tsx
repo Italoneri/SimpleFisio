@@ -20,10 +20,22 @@ export default async function PaginaPrivacidade() {
         </h2>
         <p className="text-lg">Guardamos só o necessário para marcar e lembrar suas consultas:</p>
         <ul className="flex list-disc flex-col gap-2 pl-6 text-lg">
-          <li>seu nome e o número do seu celular;</li>
-          <li>os dias e horários das suas consultas e com qual profissional;</li>
-          <li>se a consulta foi realizada, se você faltou ou se foi cancelada.</li>
+          <li>do paciente: nome e celular;</li>
+          <li>do responsável (opcional): nome e celular;</li>
+          <li>os dias e horários das consultas;</li>
+          <li>se a consulta foi realizada, se o paciente faltou ou se foi cancelada.</li>
         </ul>
+      </section>
+
+      <section aria-labelledby="responsavel" className="flex flex-col gap-3">
+        <h2 id="responsavel" className="text-2xl font-bold">
+          Responsável
+        </h2>
+        <p className="text-lg">
+          Um familiar ou cuidador pode ser cadastrado como responsável, só com a autorização do paciente ou do
+          responsável legal. Ele vê as consultas do paciente no aplicativo e recebe os mesmos avisos. Para tirar um
+          responsável, fale com a recepção.
+        </p>
       </section>
 
       <section aria-labelledby="nao-guarda" className="flex flex-col gap-3">
@@ -41,8 +53,8 @@ export default async function PaginaPrivacidade() {
           Para que usamos
         </h2>
         <p className="text-lg">
-          O celular serve para você entrar no aplicativo com um código e para receber os lembretes de
-          consulta. Seus dados não são vendidos nem passados para outras empresas.
+          O celular serve para entrar no aplicativo com o código que a recepção entrega e para receber os
+          lembretes de consulta. Seus dados não são vendidos nem passados para outras empresas.
         </p>
       </section>
 

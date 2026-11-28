@@ -29,8 +29,8 @@ const CONFIRMACOES: Record<string, Confirmacao> = {
     titulo: (nome) => `Encerrar as sessões de ${nome}?`,
     explicacao: [
       "Use quando o paciente perdeu o celular ou entrou no aplicativo em um aparelho que não é dele.",
-      "O aplicativo sai da conta em todos os aparelhos, e esses aparelhos param de receber os lembretes. O cadastro e as consultas continuam iguais.",
-      "Quem divide o mesmo celular com o paciente também sai da conta.",
+      "O aplicativo sai da conta nos aparelhos do celular próprio do paciente, e esses aparelhos param de receber os lembretes dele. O cadastro e as consultas continuam iguais.",
+      "Quem divide o mesmo celular com o paciente também sai da conta. Os responsáveis continuam: para eles, use “Encerrar sessões deste responsável”.",
       "Para voltar a usar, cada um entra de novo com o código; o paciente ativa os lembretes outra vez.",
     ],
     botao: "Encerrar sessões",
@@ -42,7 +42,7 @@ const CONFIRMACOES: Record<string, Confirmacao> = {
   anonimizar: {
     titulo: (nome) => `Anonimizar ${nome}?`,
     explicacao: [
-      "O nome e o celular são apagados. O paciente não consegue mais entrar no aplicativo nem recebe lembretes.",
+      "O nome, o celular e os responsáveis são apagados. Ninguém consegue mais ver as consultas dele no aplicativo nem recebe lembretes dele. Responsáveis que acompanham outros pacientes continuam com eles.",
       "As consultas passadas ficam, sem identificação, para a estatística de faltas. As consultas futuras são canceladas, sem aviso ao paciente.",
       "Esta ação não pode ser desfeita.",
     ],
@@ -55,7 +55,7 @@ const CONFIRMACOES: Record<string, Confirmacao> = {
   excluir: {
     titulo: (nome) => `Excluir ${nome} de vez?`,
     explicacao: [
-      "O paciente e tudo ligado a ele são apagados: consultas, lembretes, sessões e aparelhos.",
+      "O paciente e tudo ligado a ele são apagados: responsáveis, consultas, lembretes, sessões e aparelhos. Responsáveis que acompanham outros pacientes continuam com eles.",
       "Na auditoria fica só o registro de que um paciente foi excluído, sem nome e sem celular.",
       "Esta ação não pode ser desfeita. Se o paciente pediu uma cópia dos dados, exporte antes.",
     ],
@@ -77,6 +77,8 @@ export default async function PaginaConfirmarPrivacidade({
   const paciente = await buscarPaciente(id);
   if (!confirmacao || !paciente) notFound();
   if (paciente.anonymizedAt && !confirmacao.valeParaAnonimizado) notFound();
+  // Sem celular próprio não há sessão do paciente a encerrar: só as dos responsáveis.
+  if (acao === "encerrar-sessoes" && !paciente.phone) notFound();
 
   return (
     <div className="flex max-w-2xl flex-col gap-5">

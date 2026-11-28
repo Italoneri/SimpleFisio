@@ -10,6 +10,7 @@ import { pacientesDoTelefone } from "@/features/auth/otp";
 import { obterClinica } from "@/features/configuracoes/clinica";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
 import { formatDataPorExtenso, primeiroNome } from "@/lib/datas";
+import { ReenviarInscricao } from "./ReenviarInscricao";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -82,9 +83,14 @@ export default async function PaginaInicio() {
     obterClinica(),
   ]);
 
+  const nome = primeiroNome(paciente?.name ?? "");
+  // Quem entrou pelo celular de um responsável vê as consultas de outra pessoa.
+  const viaResponsavel = session.verifiedPhone !== paciente?.phone;
+
   return (
     <CascaPaciente>
-      <h1 className="text-2xl font-bold">Olá, {primeiroNome(paciente?.name ?? "")}</h1>
+      <ReenviarInscricao />
+      <h1 className="text-2xl font-bold">{viaResponsavel ? `Consultas de ${nome}` : `Olá, ${nome}`}</h1>
 
       {consulta ? (
         <>

@@ -170,7 +170,8 @@ test.describe("falar com a clínica e confiança", () => {
     await page.goto("/privacidade");
 
     await expect(page.getByRole("heading", { name: "Privacidade" })).toBeVisible();
-    await expect(page.getByText("seu nome e o número do seu celular")).toBeVisible();
+    await expect(page.getByText("do paciente: nome e celular")).toBeVisible();
+    await expect(page.getByText("do responsável (opcional): nome e celular")).toBeVisible();
     await esperarTelaAcessivel(page);
   });
 

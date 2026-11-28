@@ -10,7 +10,6 @@ import {
   destroySession,
   readPendingPhone,
   resolveSession,
-  revokePatientSessions,
   signPendingPhone,
   switchPatient,
 } from "./sessao";
@@ -122,16 +121,6 @@ describe("sessão", () => {
       expect(await resolveSession(token, AGORA)).toBeNull();
     });
 
-    it("revoga todas as sessões de um paciente", async () => {
-      const paciente = await criarPaciente("Maria", TELEFONE);
-      const a = await createPatientSession(paciente.id, TELEFONE, AGORA);
-      const b = await createPatientSession(paciente.id, TELEFONE, AGORA);
-
-      expect(await revokePatientSessions(paciente.id)).toBe(2);
-      expect(await resolveSession(a.token, AGORA)).toBeNull();
-      expect(await resolveSession(b.token, AGORA)).toBeNull();
-    });
-
     it("encerra uma sessão ao sair", async () => {
       const paciente = await criarPaciente("Maria", TELEFONE);
       const { token } = await createPatientSession(paciente.id, TELEFONE, AGORA);
@@ -169,6 +158,18 @@ describe("sessão", () => {
 
       expect(await switchPatient(sessao, outra.id)).toEqual({ ok: false, error: "forbidden" });
       expect(await resolveSession(token, AGORA)).toMatchObject({ patientId: maria.id });
+    });
+
+    it("troca para quem o número acompanha como responsável", async () => {
+      const filha = await criarPaciente("Ana Filha", TELEFONE);
+      const mae = await criarPaciente("Antônia", "+5562900000002");
+      await db.patientGuardian.create({ data: { patientId: mae.id, name: "Ana Filha", phone: TELEFONE } });
+      const { token } = await createPatientSession(filha.id, TELEFONE, AGORA);
+      const sessao = await resolveSession(token, AGORA);
+      if (sessao?.kind !== "PATIENT") throw new Error("sessão de paciente esperada");
+
+      expect(await switchPatient(sessao, mae.id)).toEqual({ ok: true, value: undefined });
+      expect(await resolveSession(token, AGORA)).toMatchObject({ patientId: mae.id, verifiedPhone: TELEFONE });
     });
   });
 

@@ -19,7 +19,8 @@ export class ConsoleChannel implements NotificationChannel {
         retryable: false,
       };
     }
-    console.log(`\n[Lembrete de desenvolvimento] para ${maskPhoneForLog(recipient.phone)}\n${message.body}\n`);
+    const para = recipient.phone ? maskPhoneForLog(recipient.phone) : "sem celular próprio";
+    console.log(`\n[Lembrete de desenvolvimento] para ${para}\n${message.body}\n`);
     return { status: "sent" };
   }
 }

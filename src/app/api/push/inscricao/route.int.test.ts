@@ -76,8 +76,24 @@ describe("rota de inscrição de push", () => {
 
     expect(resposta.status).toBe(200);
     expect(await db.pushSubscription.findMany()).toMatchObject([
-      { patientId: id, endpoint: ENDPOINT, p256dh: "chave-publica", auth: "segredo" },
+      { patientId: id, endpoint: ENDPOINT, p256dh: "chave-publica", auth: "segredo", viaPhone: TELEFONE },
     ]);
+  });
+
+  it("inscreve o aparelho do responsável para cada pessoa que ele acompanha", async () => {
+    const filha = await entrarComoPaciente("Ana Filha");
+    const mae = await criarPaciente("Antônia", "+5562900000002");
+    const tio = await criarPaciente("Raimundo", null);
+    for (const acompanhado of [mae, tio]) {
+      await db.patientGuardian.create({ data: { patientId: acompanhado.id, name: "Ana Filha", phone: TELEFONE } });
+    }
+
+    const resposta = await POST(pedido({ token: filha.token }));
+
+    expect(resposta.status).toBe(200);
+    const inscricoes = await db.pushSubscription.findMany({ orderBy: { patientId: "asc" } });
+    expect(inscricoes.map((i) => i.patientId).sort()).toEqual([filha.id, mae.id, tio.id].sort());
+    expect(inscricoes.every((i) => i.viaPhone === TELEFONE && i.endpoint === ENDPOINT)).toBe(true);
   });
 
   it("aceita o Origin do endereço público quando há um proxy na frente", async () => {

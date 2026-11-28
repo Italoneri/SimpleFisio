@@ -9,6 +9,7 @@ const BASE: DadosDoTexto = {
   startsAt: new Date("2026-11-20T17:00:00Z"),
   resumo: "toda terça e quinta às 14h, de 17 de novembro a 7 de janeiro",
   agora: AGORA,
+  terceiraPessoa: false,
 };
 
 const TIPOS: ReminderKind[] = ["LEMBRETE", "CRIADA", "REMARCADA", "CANCELADA", "SERIE_CRIADA", "SERIE_CANCELADA"];
@@ -80,5 +81,33 @@ describe("montarTexto", () => {
     expect(montarTexto("SERIE_CANCELADA", { ...BASE, resumo: "a partir de 19 de novembro" }).body).toContain(
       "cancelou suas consultas a partir de 19 de novembro. Para marcar outro dia, ligue para a clínica.",
     );
+  });
+
+  describe("paciente com responsável (terceira pessoa)", () => {
+    const COM_RESPONSAVEL: DadosDoTexto = { ...BASE, terceiraPessoa: true };
+    const CLINICA = "Clínica-Escola de Fisioterapia";
+    const QUANDO = "amanhã, sexta-feira, 20 de novembro, às 14h";
+    const RESUMO = "toda terça e quinta às 14h, de 17 de novembro a 7 de janeiro";
+
+    it.each([
+      ["LEMBRETE", `Lembrete da ${CLINICA}: a consulta de Maria é ${QUANDO}.`],
+      ["CRIADA", `A ${CLINICA} marcou uma consulta para Maria: ${QUANDO}.`],
+      ["REMARCADA", `A ${CLINICA} mudou o dia da consulta de Maria. Agora ela é ${QUANDO}.`],
+      ["CANCELADA", `A ${CLINICA} cancelou a consulta de Maria de ${QUANDO}. Para marcar outro dia, ligue para a clínica.`],
+      ["SERIE_CRIADA", `A ${CLINICA} marcou as consultas de Maria: ${RESUMO}.`],
+      ["SERIE_CANCELADA", `A ${CLINICA} cancelou as consultas de Maria ${RESUMO}. Para marcar outro dia, ligue para a clínica.`],
+    ] as const)("%s fala do paciente sem saudação", (kind, corpo) => {
+      expect(montarTexto(kind, COM_RESPONSAVEL).body).toBe(`${corpo} ${FINAL_CONTRA_GOLPES}`);
+    });
+
+    it.each(TIPOS)("%s não usa “Olá” nem “você”, sem link e com o aviso contra golpes", (kind) => {
+      const { body } = montarTexto(kind, COM_RESPONSAVEL);
+
+      expect(body).not.toContain("Olá");
+      expect(body.replace(FINAL_CONTRA_GOLPES, "")).not.toMatch(/(^|\s)(você|sua|suas)(?=[\s.,:]|$)/i);
+      expect(body).not.toMatch(/https?:|www\.|\.com|\.br|wa\.me/i);
+      expect(body).not.toContain("Silva");
+      expect(body.endsWith(FINAL_CONTRA_GOLPES)).toBe(true);
+    });
   });
 });
