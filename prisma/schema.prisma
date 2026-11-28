@@ -232,7 +232,8 @@ model ClinicSettings {
   officialWhatsapp       String?
   whatsappGreeting       String?
   reminderOffsetsMinutes Int[]    @default([1440, 120])
-  patientSessionDays     Int      @default(90)
+  /// Dias sem abrir o aplicativo até a sessão do paciente vencer (renovada a cada uso).
+  patientSessionDays     Int      @default(180)
   defaultDurationMinutes Int      @default(50)
   /// Quantos pacientes cada profissional atende ao mesmo tempo.
   maxPatientsPerSlot     Int      @default(4)

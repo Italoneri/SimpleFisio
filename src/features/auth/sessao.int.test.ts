@@ -60,13 +60,56 @@ describe("sessão", () => {
       expect(sessao.tokenHash).toHaveLength(64);
     });
 
-    it("dura os 90 dias configurados", async () => {
+    it("dura 180 dias sem abrir o aplicativo, por padrão", async () => {
       const paciente = await criarPaciente("Maria", TELEFONE);
       const { token, expiresAt } = await createPatientSession(paciente.id, TELEFONE, AGORA);
 
-      expect(expiresAt).toEqual(somarMinutos(AGORA, 90 * DIA_EM_MIN));
-      expect(await resolveSession(token, somarMinutos(AGORA, 89 * DIA_EM_MIN))).not.toBeNull();
-      expect(await resolveSession(token, somarMinutos(AGORA, 90 * DIA_EM_MIN + 1))).toBeNull();
+      expect(expiresAt).toEqual(somarMinutos(AGORA, 180 * DIA_EM_MIN));
+      expect(await resolveSession(token, somarMinutos(AGORA, 180 * DIA_EM_MIN + 1))).toBeNull();
+    });
+
+    it("grava o cookie do paciente com validade longa e fixa de 400 dias", async () => {
+      const paciente = await criarPaciente("Maria", TELEFONE);
+
+      const { cookieExpiresAt } = await createPatientSession(paciente.id, TELEFONE, AGORA);
+
+      expect(cookieExpiresAt).toEqual(somarMinutos(AGORA, 400 * DIA_EM_MIN));
+    });
+
+    describe("renovação a cada uso", () => {
+      beforeEach(async () => {
+        await db.clinicSettings.update({ where: { id: "clinica" }, data: { patientSessionDays: 3 } });
+      });
+
+      const sessaoNoBanco = () => db.session.findFirstOrThrow({ select: { lastSeenAt: true, expiresAt: true } });
+
+      it("renova o prazo quando a última visita passou de 24 horas", async () => {
+        const paciente = await criarPaciente("Maria", TELEFONE);
+        const { token } = await createPatientSession(paciente.id, TELEFONE, AGORA);
+        const visita = somarMinutos(AGORA, 2 * DIA_EM_MIN);
+
+        expect(await resolveSession(token, visita)).not.toBeNull();
+
+        expect(await sessaoNoBanco()).toEqual({ lastSeenAt: visita, expiresAt: somarMinutos(visita, 3 * DIA_EM_MIN) });
+        expect(await resolveSession(token, somarMinutos(AGORA, 4 * DIA_EM_MIN))).not.toBeNull();
+      });
+
+      it("não grava nada dentro de 24 horas", async () => {
+        const paciente = await criarPaciente("Maria", TELEFONE);
+        const { token } = await createPatientSession(paciente.id, TELEFONE, AGORA);
+        const antes = await sessaoNoBanco();
+
+        await resolveSession(token, somarMinutos(AGORA, DIA_EM_MIN - 1));
+
+        expect(await sessaoNoBanco()).toEqual(antes);
+      });
+
+      it("vence depois de N dias sem abrir o aplicativo", async () => {
+        const paciente = await criarPaciente("Maria", TELEFONE);
+        const { token } = await createPatientSession(paciente.id, TELEFONE, AGORA);
+
+        expect(await resolveSession(token, somarMinutos(AGORA, 3 * DIA_EM_MIN + 1))).toBeNull();
+      });
     });
 
     it.each([
@@ -133,13 +176,16 @@ describe("sessão", () => {
   describe("equipe", () => {
     it("resolve o token para o usuário e o perfil, por 8 horas", async () => {
       const usuario = await criarUsuario({ role: "ADMIN" });
-      const { token } = await createStaffSession(usuario.id, AGORA);
+      const { token, cookieExpiresAt } = await createStaffSession(usuario.id, AGORA);
 
       expect(await resolveSession(token, AGORA)).toMatchObject({
         kind: "STAFF",
         userId: usuario.id,
         role: "ADMIN",
       });
+      expect(cookieExpiresAt).toEqual(somarMinutos(AGORA, 8 * 60));
+      // Usar o painel não estende o prazo da equipe.
+      expect(await resolveSession(token, somarMinutos(AGORA, 7 * 60))).not.toBeNull();
       expect(await resolveSession(token, somarMinutos(AGORA, 8 * 60 + 1))).toBeNull();
     });
 

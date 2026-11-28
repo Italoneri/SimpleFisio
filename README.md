@@ -164,6 +164,7 @@ e2e/              testes de ponta a ponta
 - **Celular não é único.** Um casal pode dividir o número; depois do código aparece "Quem é você?".
 - **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
+- **Sessão do paciente: 180 dias sem abrir o aplicativo.** Cada uso renova o prazo (no máximo uma gravação a cada 24 horas, por isso "N dias sem abrir" vale, na prática, entre N−1 e N dias). O número fica em Configurações. Quem passa do prazo precisa de um novo código da recepção. O cookie é gravado uma vez, no login, com validade fixa de 400 dias; quem decide se a sessão vale é o banco. A equipe continua com 8 horas fixas. Teste a entrada num iPhone real seguindo o roteiro da recepção (veja "Entrada do paciente").
 - **Lotação por horário.** Cada profissional atende até N pacientes ao mesmo tempo (N em Configurações, padrão 4); a contagem roda sob uma trava por profissional, então duas gravações ao mesmo tempo não passam do limite. Uma restrição de exclusão no Postgres ainda impede o mesmo paciente duas vezes no mesmo horário do mesmo profissional.
 - **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
 - **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.

@@ -61,7 +61,7 @@ export async function requireStaff(perfis: readonly StaffSession["role"][]): Pro
 }
 
 export async function setSessionCookie(sessao: NovaSessao): Promise<void> {
-  (await cookies()).set(COOKIE_SESSAO, sessao.token, { ...opcoesDeCookie, expires: sessao.expiresAt });
+  (await cookies()).set(COOKIE_SESSAO, sessao.token, { ...opcoesDeCookie, expires: sessao.cookieExpiresAt });
 }
 
 export async function clearSessionCookie(): Promise<void> {

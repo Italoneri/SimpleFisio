@@ -87,8 +87,8 @@ export default async function PaginaConfiguracoes() {
         />
         <Campo
           name="diasDeSessao"
-          rotulo="Dias que o paciente fica conectado no celular"
-          ajuda="Depois desse prazo, a recepção precisa gerar um novo código para o paciente entrar."
+          rotulo="Dias sem abrir o aplicativo até pedir um novo código"
+          ajuda="Se o paciente ficar esse tempo sem abrir o aplicativo, a recepção precisa gerar um novo código para ele."
           type="number"
           min={1}
           max={365}

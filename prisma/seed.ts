@@ -58,6 +58,7 @@ async function garantirConfiguracoes(): Promise<void> {
       officialPhone: "+5562900000099",
       officialWhatsapp: "+5562900000099",
       whatsappGreeting: "Olá! Sou paciente da fisioterapia e gostaria de falar com a recepção.",
+      patientSessionDays: 180,
     },
   });
 }

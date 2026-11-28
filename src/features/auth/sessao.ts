@@ -20,12 +20,22 @@ export type StaffSession = {
 
 export type SessionData = PatientSession | StaffSession;
 
-export type NovaSessao = { token: string; expiresAt: Date };
+/**
+ * `expiresAt` é o prazo da sessão no banco, que é quem decide se ela vale.
+ * `cookieExpiresAt` é a validade do cookie: para o paciente, longa e fixa, porque a página
+ * não pode regravar o cookie ao renovar a sessão (cookie só é gravado em Server Action).
+ */
+export type NovaSessao = { token: string; expiresAt: Date; cookieExpiresAt: Date };
 
 export const COOKIE_SESSAO = "sf_session";
 export const STAFF_SESSION_HORAS = 8;
 export const PENDENTE_VALIDADE_MIN = 10;
-const PATIENT_SESSION_DIAS_PADRAO = 90;
+/** Dias sem abrir o aplicativo até a sessão do paciente vencer. */
+const PATIENT_SESSION_DIAS_PADRAO = 180;
+/** O máximo que os navegadores respeitam na validade de um cookie. */
+const COOKIE_PACIENTE_DIAS = 400;
+/** A sessão do paciente é renovada no máximo uma vez por este intervalo, para não gravar a cada página. */
+const RENOVAR_APOS_HORAS = 24;
 const MINUTOS_POR_DIA = 24 * 60;
 
 const hashDoToken = (token: string): string => createHash("sha256").update(token).digest("hex");
@@ -48,18 +58,42 @@ export async function createPatientSession(
   const token = novoToken();
   const expiresAt = somarMinutos(agora, (await diasDaSessaoDoPaciente()) * MINUTOS_POR_DIA);
   await db.session.create({
-    data: { tokenHash: hashDoToken(token), kind: "PATIENT", patientId, verifiedPhone, expiresAt },
+    data: {
+      tokenHash: hashDoToken(token),
+      kind: "PATIENT",
+      patientId,
+      verifiedPhone,
+      expiresAt,
+      lastSeenAt: agora,
+      createdAt: agora,
+    },
   });
-  return { token, expiresAt };
+  return { token, expiresAt, cookieExpiresAt: somarMinutos(agora, COOKIE_PACIENTE_DIAS * MINUTOS_POR_DIA) };
 }
 
 export async function createStaffSession(userId: string, agora: Date = new Date()): Promise<NovaSessao> {
   const token = novoToken();
   const expiresAt = somarMinutos(agora, STAFF_SESSION_HORAS * 60);
   await db.session.create({
-    data: { tokenHash: hashDoToken(token), kind: "STAFF", userId, expiresAt },
+    data: { tokenHash: hashDoToken(token), kind: "STAFF", userId, expiresAt, lastSeenAt: agora, createdAt: agora },
   });
-  return { token, expiresAt };
+  return { token, expiresAt, cookieExpiresAt: expiresAt };
+}
+
+/**
+ * O prazo do paciente conta "dias sem abrir o aplicativo": quem volta depois de 24 horas ganha
+ * o prazo inteiro de novo. A gravação é condicional, então várias páginas abertas ao mesmo tempo
+ * renovam uma vez só. Na prática, "N dias sem abrir" vale entre N−1 e N dias.
+ */
+async function renovarSessaoDoPaciente(sessionId: string, lastSeenAt: Date, agora: Date): Promise<void> {
+  const renovarAntesDe = somarMinutos(agora, -RENOVAR_APOS_HORAS * 60);
+  if (lastSeenAt >= renovarAntesDe) return;
+
+  const dias = await diasDaSessaoDoPaciente();
+  await db.session.updateMany({
+    where: { id: sessionId, lastSeenAt: { lt: renovarAntesDe } },
+    data: { lastSeenAt: agora, expiresAt: somarMinutos(agora, dias * MINUTOS_POR_DIA) },
+  });
 }
 
 /** Devolve a sessão só se ela existir, não tiver vencido e o dono continuar ativo. */
@@ -80,6 +114,7 @@ export async function resolveSession(
 
   const pacienteValido = sessao.patient?.active === true && sessao.patient.anonymizedAt === null;
   if (sessao.kind === "PATIENT" && sessao.patientId && sessao.verifiedPhone && pacienteValido) {
+    await renovarSessaoDoPaciente(sessao.id, sessao.lastSeenAt, agora);
     return {
       kind: "PATIENT",
       sessionId: sessao.id,
