@@ -11,15 +11,21 @@ export type Cenario = {
   antoniaId: string;
   /** Início (ISO) da próxima consulta da Antônia; só existe com `comConsultas`. */
   proximaDaAntonia: string | null;
+  /** Suspensão com um paciente em cada situação do aviso; só existe com `comSuspensao`. */
+  suspensaoId: string | null;
 };
 
 const executarComando = promisify(exec);
 
 /** Esvazia o banco de testes e cria o cenário básico (ver e2e/cenario.ts). */
-type OpcoesDoCenario = { comConsultas?: boolean; comLembretesDaMaria?: boolean };
+type OpcoesDoCenario = { comConsultas?: boolean; comLembretesDaMaria?: boolean; comSuspensao?: boolean };
 
 export async function prepararBanco(opcoes: OpcoesDoCenario = {}): Promise<Cenario> {
-  const bandeiras = [opcoes.comConsultas ? "--consultas" : "", opcoes.comLembretesDaMaria ? "--lembretes" : ""];
+  const bandeiras = [
+    opcoes.comConsultas ? "--consultas" : "",
+    opcoes.comLembretesDaMaria ? "--lembretes" : "",
+    opcoes.comSuspensao ? "--suspensao" : "",
+  ];
   const comando = `pnpm exec tsx e2e/cenario.ts ${bandeiras.join(" ")}`.trim();
   const { stdout } = await executarComando(comando);
   const ultimaLinha = stdout.trim().split(/\r?\n/).at(-1) ?? "";

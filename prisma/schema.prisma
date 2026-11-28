@@ -41,6 +41,8 @@ enum ReminderKind {
   CANCELADA
   SERIE_CRIADA
   SERIE_CANCELADA
+  /// Um por paciente, sem consulta ligada: o paciente pode ter várias consultas no intervalo.
+  ATENDIMENTO_SUSPENSO
 }
 
 enum ReminderStatus {
@@ -68,6 +70,9 @@ model User {
   createdAppointments Appointment[]       @relation("CreatedAppointments")
   createdSeries       AppointmentSeries[]
   auditLogs           AuditLog[]
+  createdSuspensions  ServiceSuspension[] @relation("CreatedSuspensions")
+  reopenedSuspensions ServiceSuspension[] @relation("ReopenedSuspensions")
+  calledReminders     Reminder[]          @relation("CalledReminders")
 }
 
 model Patient {
@@ -133,18 +138,22 @@ model Appointment {
   patientResponse PatientResponse?
   respondedAt     DateTime?         @db.Timestamptz(3)
   seriesId        String?
+  /// Preenchido só nas consultas canceladas por uma suspensão de atendimento.
+  suspensionId    String?
   createdById     String
   /// Quando o horário atual foi definido (criação ou última remarcação). Lembretes anteriores a isso não saem.
   scheduledAt     DateTime          @default(now()) @db.Timestamptz(3)
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
-  patient   Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  series    AppointmentSeries? @relation(fields: [seriesId], references: [id])
-  createdBy User               @relation("CreatedAppointments", fields: [createdById], references: [id])
-  reminders Reminder[]
+  patient    Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  series     AppointmentSeries? @relation(fields: [seriesId], references: [id])
+  suspension ServiceSuspension? @relation(fields: [suspensionId], references: [id], onDelete: SetNull)
+  createdBy  User               @relation("CreatedAppointments", fields: [createdById], references: [id])
+  reminders  Reminder[]
 
   @@index([patientId, startsAt])
+  @@index([suspensionId])
   @@index([startsAt])
 }
 
@@ -216,14 +225,43 @@ model Reminder {
   sentAt        DateTime?      @db.Timestamptz(3)
   attempts      Int            @default(0)
   error         String?
+  /// Aviso de suspensão de atendimento (ATENDIMENTO_SUSPENSO).
+  suspensionId  String?
+  /// O paciente abriu o Início com o recado na tela ("ciente").
+  seenAt        DateTime?      @db.Timestamptz(3)
+  /// A recepção ligou para avisar ("Já liguei").
+  calledAt      DateTime?      @db.Timestamptz(3)
+  calledById    String?
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
 
   patient     Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
   appointment Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   series      AppointmentSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  suspension  ServiceSuspension? @relation(fields: [suspensionId], references: [id], onDelete: SetNull)
+  calledBy    User?              @relation("CalledReminders", fields: [calledById], references: [id], onDelete: SetNull)
 
   @@index([status, scheduledFor])
   @@index([createdAt])
+  @@index([suspensionId])
+}
+
+/// Intervalo sem atendimento (um evento de manhã, o dia todo). Ativa enquanto `reopenedAt` for nulo.
+/// As consultas que ainda não tinham começado são canceladas e ganham `suspensionId`.
+model ServiceSuspension {
+  id           String    @id @default(cuid())
+  startsAt     DateTime  @db.Timestamptz(3)
+  endsAt       DateTime  @db.Timestamptz(3)
+  createdById  String
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  reopenedAt   DateTime? @db.Timestamptz(3)
+  reopenedById String?
+
+  createdBy    User          @relation("CreatedSuspensions", fields: [createdById], references: [id])
+  reopenedBy   User?         @relation("ReopenedSuspensions", fields: [reopenedById], references: [id], onDelete: SetNull)
+  appointments Appointment[]
+  reminders    Reminder[]
+
+  @@index([startsAt])
 }
 
 /// Linha única (id = "clinica") com as configurações editáveis pelo admin.

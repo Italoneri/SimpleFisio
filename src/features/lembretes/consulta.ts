@@ -12,6 +12,7 @@ export const ROTULO_DO_TIPO: Record<ReminderKind, string> = {
   CANCELADA: "Consulta cancelada",
   SERIE_CRIADA: "Série marcada",
   SERIE_CANCELADA: "Série cancelada",
+  ATENDIMENTO_SUSPENSO: "Atendimento suspenso",
 };
 
 export const ROTULO_DO_ENVIO: Record<ReminderStatus, string> = {

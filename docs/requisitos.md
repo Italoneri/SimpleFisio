@@ -35,6 +35,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 | Textos sem link, só com primeiro nome, dia, horário e clínica; em terceira pessoa quando o paciente tem responsável | `src/features/lembretes/textos.ts` | `textos.test.ts`, `job.int.test.ts` |
 | Fila com chave única por lembrete | `src/features/lembretes/fila.ts` | `job.int.test.ts` |
 | Job que cria, reserva e envia; rodar duas vezes não duplica | `src/features/lembretes/job.ts` | `job.int.test.ts` |
+| Aviso de atendimento suspenso: um por paciente, sem consulta ligada, com o intervalo e "Sua consulta foi cancelada" ou "Suas consultas foram canceladas" | `ATENDIMENTO_SUSPENSO` em `job.ts` e `textos.ts` | `avisos.int.test.ts`, `textos.test.ts` |
 | Rota de cron protegida por segredo | `src/app/api/cron/lembretes/route.ts` | `route.int.test.ts` |
 | Agendadores | `.github/workflows/lembretes.yml`, `scripts/cron.ts` | — |
 | Canal escolhido por `NOTIFICATION_CHANNEL`: só `console` (desenvolvimento) e `webpush`, sem custo | `src/features/lembretes/canais/` | `webpush.int.test.ts`, `console.test.ts`, `env.test.ts` |
@@ -57,6 +58,8 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | Recorrência (dias da semana, por N semanas) | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
 | Sem profissional, sala nem limite por horário; o mesmo paciente não fica em dois horários que se sobrepõem, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgenda` em `consultas.ts`, restrição `appointment_patient_no_overlap` em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
 | Mudança de situação (confirmada, realizada, faltou, cancelada), toda feita pela recepção | `src/features/agenda/status.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
+| Suspender atendimento num intervalo: cancela só o que ainda não começou, um aviso por paciente, bloqueio de novas marcações (série inteira recusada), "Reabrir" sem restaurar | `src/features/suspensao/suspender.ts`, `bloqueio.ts`, `src/app/(equipe)/admin/agenda/suspender/` | `suspender.int.test.ts`, `e2e/suspensao.spec.ts` |
+| Tela de avisos da suspensão ("Precisa ligar", "Já liguei", "Ciente") e recado no Início do paciente | `src/features/suspensao/avisos.ts`, `regras.ts`, `src/app/(equipe)/admin/agenda/suspensoes/`, `src/app/(paciente)/inicio/` | `avisos.int.test.ts`, `regras.test.ts`, `e2e/suspensao.spec.ts` |
 | "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
 | Cadastros de pacientes, equipe (só recepção, sem perfil) e configurações ("Como chegar à recepção") | `src/features/pacientes/cadastro.ts`, `equipe/`, `configuracoes/` | `cadastros.int.test.ts`, `e2e/admin.spec.ts` |
 | Início do paciente leva à recepção: dia, hora e "Venha à recepção da Fisioterapia" | `src/app/(paciente)/inicio/page.tsx` | `e2e/paciente.spec.ts` |
@@ -99,7 +102,7 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | Data por extenso ("Quinta-feira, 20 de novembro, às 14h") | `formatDataPorExtenso` em `src/lib/datas.ts` | `datas.test.ts` |
 | Campo de celular com máscara e teclado numérico | `src/components/CampoTelefone.tsx` | `e2e/entrada.spec.ts` |
 | Nenhuma tela mais larga que 360 px | — | `esperarSemRolagemLateral` em `e2e/apoio.ts` |
-| Todas as telas do paciente e as principais do admin passam no axe | — | `e2e/paciente.spec.ts`, `e2e/admin.spec.ts`, `e2e/entrada.spec.ts`, `e2e/pwa.spec.ts`, `e2e/lgpd.spec.ts` |
+| Todas as telas do paciente e as principais do admin passam no axe | — | `e2e/paciente.spec.ts`, `e2e/admin.spec.ts`, `e2e/entrada.spec.ts`, `e2e/pwa.spec.ts`, `e2e/lgpd.spec.ts`, `e2e/suspensao.spec.ts` |
 | Formulários funcionam mesmo antes de o JavaScript carregar | Server Actions, `src/proxy.ts` | `e2e/entrada.spec.ts` |
 
 ## O que ainda falta para o uso real

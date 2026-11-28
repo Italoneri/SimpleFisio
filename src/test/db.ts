@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 
 const TABELAS = [
   "Reminder",
+  "ServiceSuspension",
   "PushSubscription",
   "Session",
   "OtpChallenge",

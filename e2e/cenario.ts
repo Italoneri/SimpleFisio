@@ -45,9 +45,12 @@ async function main(): Promise<void> {
     ? await criarConsultas({ adminId: admin.id, antoniaId: antonia.id, mariaId: maria.id })
     : null;
 
+  const suspensaoId = process.argv.includes("--suspensao") ? await criarSuspensao(admin.id) : null;
+
   console.log(
     JSON.stringify({
       proximaDaAntonia,
+      suspensaoId,
       adminId: admin.id,
       mariaId: maria.id,
       joseId: jose.id,
@@ -83,6 +86,76 @@ async function criarConsultas(ids: Ids): Promise<string> {
     ],
   });
   return proxima.startsAt.toISOString();
+}
+
+type AvisoFixo = {
+  nome: string;
+  phone: string;
+  status: "SEM_DESTINO" | "FALHOU" | "ENVIADO" | "IGNORADO";
+  visto?: boolean;
+  responsavel?: { name: string; phone: string };
+};
+
+/**
+ * Suspensão daqui a 5 dias, das 8h às 12h, com um paciente em cada situação do aviso, gravados
+ * direto no banco (pendência 15.A do spec): o canal console marcaria tudo como enviado.
+ */
+async function criarSuspensao(adminId: string): Promise<string> {
+  const { db } = await import("../src/lib/db");
+  const { deLocalParaUtc, diaLocal, somarDias, somarMinutos } = await import("../src/lib/datas");
+
+  const dia = somarDias(diaLocal(new Date()), 5);
+  const suspensao = await db.serviceSuspension.create({
+    data: { startsAt: deLocalParaUtc(dia, "08:00"), endsAt: deLocalParaUtc(dia, "12:00"), createdById: adminId },
+  });
+  const avisos: AvisoFixo[] = [
+    { nome: "Benedita Souza", phone: "+5562900000011", status: "SEM_DESTINO" },
+    {
+      nome: "Carlos Mendes",
+      phone: "+5562900000012",
+      status: "FALHOU",
+      responsavel: { name: "Lúcia Mendes", phone: "+5562900000021" },
+    },
+    { nome: "Dalva Ramos", phone: "+5562900000013", status: "ENVIADO" },
+    { nome: "Ester Lima", phone: "+5562900000014", status: "ENVIADO", visto: true },
+    { nome: "Fausto Rocha", phone: "+5562900000015", status: "IGNORADO" },
+  ];
+  const agora = new Date();
+  const startsAt = deLocalParaUtc(dia, "09:00");
+
+  for (const aviso of avisos) {
+    const paciente = await db.patient.create({
+      data: {
+        name: aviso.nome,
+        phone: aviso.phone,
+        guardians: aviso.responsavel ? { create: aviso.responsavel } : undefined,
+      },
+    });
+    await db.appointment.create({
+      data: {
+        patientId: paciente.id,
+        startsAt,
+        endsAt: somarMinutos(startsAt, 50),
+        status: "CANCELADA",
+        suspensionId: suspensao.id,
+        createdById: adminId,
+      },
+    });
+    await db.reminder.create({
+      data: {
+        kind: "ATENDIMENTO_SUSPENSO",
+        dedupeKey: `suspensao:${suspensao.id}:${paciente.id}`,
+        patientId: paciente.id,
+        suspensionId: suspensao.id,
+        scheduledFor: agora,
+        status: aviso.status,
+        sentAt: aviso.status === "ENVIADO" ? agora : null,
+        seenAt: aviso.visto ? agora : null,
+        error: aviso.status === "IGNORADO" ? "paciente removido" : null,
+      },
+    });
+  }
+  return suspensao.id;
 }
 
 main().catch((erro: unknown) => {

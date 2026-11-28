@@ -3,7 +3,7 @@
 Agendamento e lembretes para a ala de Fisioterapia da clínica-escola. Feito para pacientes idosos: letra grande, uma ação por tela, nada de link em mensagem e o mínimo de dados guardados (só nome e celular).
 
 - **Paciente:** entra com o código de 6 números que a recepção entrega em mãos, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
-- **Recepção (admin):** cadastra pacientes e as contas da equipe; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); marca presença e falta; entrega os códigos de entrada; acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
+- **Recepção (admin):** cadastra pacientes e as contas da equipe; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); marca presença e falta; suspende o atendimento num intervalo e vê quem precisa de ligação; entrega os códigos de entrada; acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
 
 A clínica-escola atende com estagiários, e a rotatividade é grande. Por isso o aplicativo não diz com quem nem em qual sala o paciente será atendido: o objetivo é levar o idoso até a recepção na hora certa.
 
@@ -149,6 +149,7 @@ Os testes usam o arquivo `.env.test`, com `DATABASE_URL` apontando para `simplef
 src/features/     regras de negócio, por assunto
   auth/           código de entrada, sessão, login da equipe, limites de tentativa
   agenda/         consultas, conflito, recorrência, mudança de situação
+  suspensao/      suspender atendimento, avisos da suspensão e "ciente" do paciente
   lembretes/      textos, fila, job e canais de envio
   pacientes/      cadastro e ferramentas de LGPD
   auditoria/      registro de quem fez o quê
@@ -168,6 +169,7 @@ e2e/              testes de ponta a ponta
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
 - **Sessão do paciente: 180 dias sem abrir o aplicativo.** Cada uso renova o prazo (no máximo uma gravação a cada 24 horas, por isso "N dias sem abrir" vale, na prática, entre N−1 e N dias). O número fica em Configurações. Quem passa do prazo precisa de um novo código da recepção. O cookie é gravado uma vez, no login, com validade fixa de 400 dias; quem decide se a sessão vale é o banco. A equipe continua com 8 horas fixas. Teste a entrada num iPhone real seguindo o roteiro da recepção (veja "Entrada do paciente").
 - **Sem profissionais, salas nem limite por horário.** A recepção sabe a lotação e opera tudo. O paciente vê o dia, a hora e "Venha à recepção da Fisioterapia", com a orientação de "Como chegar à recepção" das Configurações. Uma restrição de exclusão no Postgres impede o mesmo paciente em dois horários que se sobrepõem, e as gravações na agenda passam por uma trava única (`travarAgenda`).
+- **Suspender atendimento.** Na agenda, "Suspender atendimento" fecha um intervalo de um dia (ou o dia todo). A confirmação, em página própria, lista o que será cancelado; confirmar cancela as consultas que encostam no intervalo e ainda não começaram (as que já começaram ficam como estão), manda **um** aviso por paciente (nunca o aviso comum de cancelamento junto) e bloqueia novas consultas, remarcações e séries no intervalo. Uma série com alguma data suspensa é recusada inteira, com as datas na tela. "Reabrir" libera a agenda, mas não restaura as consultas nem avisa ninguém. A tela de avisos separa os pacientes em "Precisa ligar", "Enviando…", "Enviado, ainda não visto", "Ciente", "Avisado por telefone" e "Não enviado", com os telefones (responsáveis primeiro) e o botão "Já liguei". "Enviado" só quer dizer que o serviço de push aceitou o aviso; "Ciente" aparece quando o paciente abre o Início e vê o recado da consulta cancelada. Sem atualização automática: use "Atualizar". Vários dias seguidos (recesso) ainda exigem uma suspensão por dia.
 - **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
 - **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.
 - **"Não vou poder ir" não cancela.** Destaca a consulta no painel e a recepção decide.

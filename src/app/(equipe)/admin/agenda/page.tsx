@@ -17,9 +17,14 @@ export default async function PaginaAgendaAdmin({ searchParams }: PageProps<"/ad
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Agenda</h1>
-        <Link href={`/admin/agenda/nova?dia=${dia}`} className={classesBotaoPequeno("primario")}>
-          Nova consulta
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/admin/agenda/suspender?dia=${dia}`} className={classesBotaoPequeno("secundario")}>
+            Suspender atendimento
+          </Link>
+          <Link href={`/admin/agenda/nova?dia=${dia}`} className={classesBotaoPequeno("primario")}>
+            Nova consulta
+          </Link>
+        </div>
       </div>
 
       <p>Linhas em destaque: o paciente avisou que não vai poder ir. Ligue para remarcar ou cancele.</p>

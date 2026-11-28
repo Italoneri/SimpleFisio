@@ -5,6 +5,7 @@ import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { err, ok, type Result } from "@/lib/result";
 import type { Appointment, AppointmentStatus, PatientResponse } from "@/generated/prisma/client";
+import { horariosSuspensos } from "@/features/suspensao/bloqueio";
 import { expandirRecorrencia, resumoDaSerie, type Intervalo } from "./recorrencia";
 import { podeTransicionar, STATUS_ATIVOS } from "./status";
 
@@ -18,7 +19,9 @@ export type ErroAgenda =
   | { tipo: "dados_invalidos" }
   | { tipo: "nao_encontrada" }
   | { tipo: "transicao_invalida" }
-  | { tipo: "conflito"; conflitos: Conflito[] };
+  | { tipo: "conflito"; conflitos: Conflito[] }
+  /** O horário (ou alguma data da série) encosta numa suspensão de atendimento ativa. */
+  | { tipo: "suspenso"; datas: Date[] };
 
 export type NovaConsulta = { patientId: string; startsAt: Date };
 
@@ -135,6 +138,8 @@ export async function criarConsulta(
   return comBloqueioDeConflito(input.patientId, [intervalo], () =>
     db.$transaction(async (tx) => {
       await travarAgenda(tx);
+      const suspensas = await horariosSuspensos(tx, [intervalo]);
+      if (suspensas.length > 0) return err({ tipo: "suspenso", datas: suspensas });
       const conflitos = await buscarConflitos(tx, input.patientId, [intervalo]);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
@@ -182,6 +187,10 @@ export async function criarSerie(
   return comBloqueioDeConflito(input.patientId, intervalos, () =>
     db.$transaction(async (tx) => {
       await travarAgenda(tx);
+      // Série que atravessa um dia suspenso é recusada inteira: se pulasse o dia, o aviso
+      // "toda terça, de X a Y" faria o paciente ir num dia sem atendimento.
+      const suspensas = await horariosSuspensos(tx, intervalos);
+      if (suspensas.length > 0) return err({ tipo: "suspenso", datas: suspensas });
       const conflitos = await buscarConflitos(tx, input.patientId, intervalos);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
@@ -259,6 +268,8 @@ export async function remarcarConsulta(
   return comBloqueioDeConflito(atual.patientId, [intervalo], () =>
     db.$transaction(async (tx) => {
       await travarAgenda(tx);
+      const suspensas = await horariosSuspensos(tx, [intervalo]);
+      if (suspensas.length > 0) return err({ tipo: "suspenso", datas: suspensas });
       const conflitos = await buscarConflitos(tx, atual.patientId, [intervalo], id);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 

@@ -9,12 +9,40 @@ import { requirePatient } from "@/features/auth/http";
 import { pacientesDoTelefone } from "@/features/auth/otp";
 import { obterClinica } from "@/features/configuracoes/clinica";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
+import { recadosDeSuspensao } from "@/features/suspensao/avisos";
+import { textoDoRecado } from "@/features/suspensao/regras";
 import { formatDataPorExtenso, primeiroNome } from "@/lib/datas";
+import { MarcarComoCiente } from "./MarcarComoCiente";
 import { ReenviarInscricao } from "./ReenviarInscricao";
 
 export const metadata: Metadata = { title: "Início" };
 
 type Proxima = NonNullable<Awaited<ReturnType<typeof proximaConsulta>>>;
+type Recado = Awaited<ReturnType<typeof recadosDeSuspensao>>[number];
+
+/**
+ * Consultas canceladas porque a clínica não terá atendimento. Sem isto, quem não ativou os
+ * lembretes abriria o aplicativo e veria só "Você não tem consulta marcada", sem saber por quê.
+ */
+function RecadoDeSuspensao({ recados, nomeDoPaciente }: { recados: Recado[]; nomeDoPaciente: string | null }) {
+  return (
+    <section
+      aria-labelledby="recado-suspensao"
+      className="flex flex-col gap-3 rounded-2xl border-4 border-perigo bg-perigo-claro p-4"
+    >
+      <h2 id="recado-suspensao" className="text-lg font-bold">
+        A clínica não terá atendimento
+      </h2>
+      {recados.map((recado) => (
+        <p key={recado.id} className="text-xl leading-snug font-semibold">
+          {textoDoRecado(recado.startsAt, nomeDoPaciente)}
+        </p>
+      ))}
+      <BotaoLigar />
+      <MarcarComoCiente />
+    </section>
+  );
+}
 
 const MENSAGEM_DA_RESPOSTA = {
   VAI: "Você avisou que vai comparecer.",
@@ -76,11 +104,12 @@ async function RespostaDoPaciente({ consulta }: { consulta: Proxima }) {
 
 export default async function PaginaInicio() {
   const session = await requirePatient();
-  const [paciente, consulta, pessoasNoCelular, clinica] = await Promise.all([
+  const [paciente, consulta, pessoasNoCelular, clinica, recados] = await Promise.all([
     buscarPaciente(session.patientId),
     proximaConsulta(session.patientId),
     pacientesDoTelefone(session.verifiedPhone),
     obterClinica(),
+    recadosDeSuspensao(session.patientId),
   ]);
 
   const nome = primeiroNome(paciente?.name ?? "");
@@ -91,6 +120,8 @@ export default async function PaginaInicio() {
     <CascaPaciente>
       <ReenviarInscricao />
       <h1 className="text-2xl font-bold">{viaResponsavel ? `Consultas de ${nome}` : `Olá, ${nome}`}</h1>
+
+      {recados.length > 0 ? <RecadoDeSuspensao recados={recados} nomeDoPaciente={viaResponsavel ? nome : null} /> : null}
 
       {consulta ? (
         <>
@@ -105,6 +136,9 @@ export default async function PaginaInicio() {
           ) : null}
           <RespostaDoPaciente consulta={consulta} />
         </>
+      ) : recados.length > 0 ? (
+        // O recado já tem o botão de ligar: uma ação principal por tela.
+        <p className="text-2xl font-bold">Você não tem outra consulta marcada.</p>
       ) : (
         <>
           <p className="text-2xl font-bold">Você não tem consulta marcada.</p>

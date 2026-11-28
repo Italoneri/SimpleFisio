@@ -6,7 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { getChannel } from "./canais";
 import type { NotificationChannel, SendResult } from "./canais/tipos";
 import { chaveLembrete } from "./fila";
-import { montarTexto } from "./textos";
+import { montarTexto, type DadosDoTexto } from "./textos";
 
 export type ResumoDoJob = { enviados: number; semDestino: number; falhas: number; ignorados: number };
 
@@ -21,6 +21,7 @@ const ANTECEDENCIAS_PADRAO = [1440, 120];
 const COM_DADOS = {
   appointment: true,
   patient: { include: { _count: { select: { guardians: true } } } },
+  suspension: { select: { id: true, startsAt: true, endsAt: true } },
 } satisfies Prisma.ReminderInclude;
 type Aviso = Prisma.ReminderGetPayload<{ include: typeof COM_DADOS }>;
 
@@ -75,6 +76,8 @@ function motivoParaIgnorar(aviso: Aviso, agora: Date): string | null {
   const { patient, appointment } = aviso;
   // Paciente sem celular próprio pode ter responsável: o aviso vai para os aparelhos inscritos.
   if (!patient.active || patient.anonymizedAt || !patient.name) return "paciente removido";
+  // Sem consulta ligada: o aviso de suspensão vale para todas as consultas do paciente no intervalo.
+  if (aviso.kind === "ATENDIMENTO_SUSPENSO") return aviso.suspension ? null : "suspensão removida";
   if (DE_SERIE.includes(aviso.kind)) return null;
   if (!appointment) return "consulta removida";
   if (aviso.kind === "CANCELADA") return null;
@@ -88,8 +91,19 @@ function motivoParaIgnorar(aviso: Aviso, agora: Date): string | null {
 
 // ---------- 3. Enviar ----------
 
+/** Intervalo da suspensão e quantas consultas deste paciente ela cancelou ("Suas consultas foram canceladas"). */
+async function dadosDaSuspensao(aviso: Aviso): Promise<DadosDoTexto["suspensao"]> {
+  const { suspension } = aviso;
+  if (!suspension) return undefined;
+  const consultas = await db.appointment.count({ where: { suspensionId: suspension.id, patientId: aviso.patientId } });
+  return { intervalo: { startsAt: suspension.startsAt, endsAt: suspension.endsAt }, consultas };
+}
+
 async function enviarComSeguranca(canal: NotificationChannel, aviso: Aviso, agora: Date): Promise<SendResult> {
-  const clinica = await db.clinicSettings.findUnique({ where: { id: "clinica" }, select: { clinicName: true } });
+  const [clinica, suspensao] = await Promise.all([
+    db.clinicSettings.findUnique({ where: { id: "clinica" }, select: { clinicName: true } }),
+    dadosDaSuspensao(aviso),
+  ]);
   const mensagem = montarTexto(aviso.kind, {
     nomeDoPaciente: aviso.patient.name ?? "",
     clinicName: clinica?.clinicName ?? "clínica",
@@ -97,6 +111,7 @@ async function enviarComSeguranca(canal: NotificationChannel, aviso: Aviso, agor
     resumo: aviso.summary ?? undefined,
     agora,
     terceiraPessoa: aviso.patient._count.guardians > 0,
+    suspensao,
   });
   try {
     return await canal.send(mensagem, { patientId: aviso.patientId, phone: aviso.patient.phone });

@@ -10,9 +10,22 @@ const BASE: DadosDoTexto = {
   resumo: "toda terça e quinta às 14h, de 17 de novembro a 7 de janeiro",
   agora: AGORA,
   terceiraPessoa: false,
+  // Quarta-feira, 25 de novembro, das 8h às 12h em São Paulo.
+  suspensao: {
+    intervalo: { startsAt: new Date("2026-11-25T11:00:00Z"), endsAt: new Date("2026-11-25T15:00:00Z") },
+    consultas: 1,
+  },
 };
 
-const TIPOS: ReminderKind[] = ["LEMBRETE", "CRIADA", "REMARCADA", "CANCELADA", "SERIE_CRIADA", "SERIE_CANCELADA"];
+const TIPOS: ReminderKind[] = [
+  "LEMBRETE",
+  "CRIADA",
+  "REMARCADA",
+  "CANCELADA",
+  "SERIE_CRIADA",
+  "SERIE_CANCELADA",
+  "ATENDIMENTO_SUSPENSO",
+];
 
 describe("montarTexto", () => {
   it("escreve o lembrete com primeiro nome, dia, horário e clínica", () => {
@@ -81,6 +94,36 @@ describe("montarTexto", () => {
     expect(montarTexto("SERIE_CANCELADA", { ...BASE, resumo: "a partir de 19 de novembro" }).body).toContain(
       "cancelou suas consultas a partir de 19 de novembro. Para marcar outro dia, ligue para a clínica.",
     );
+  });
+
+  describe("atendimento suspenso", () => {
+    const CLINICA = "Clínica-Escola de Fisioterapia";
+    const DIA_TODO = { startsAt: new Date("2026-11-25T03:00:00Z"), endsAt: new Date("2026-11-26T02:59:00Z") };
+
+    it.each([
+      ["uma consulta, parte do dia", BASE, `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro, das 8h às 12h. Sua consulta foi cancelada.`],
+      [
+        "várias consultas, dia todo",
+        { ...BASE, suspensao: { intervalo: DIA_TODO, consultas: 2 } },
+        `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro. Suas consultas foram canceladas.`,
+      ],
+    ] as const)("%s", (_caso, dados, frase) => {
+      expect(montarTexto("ATENDIMENTO_SUSPENSO", dados).body).toBe(
+        `Olá, Maria. ${frase} Para marcar outro dia, ligue para a clínica. ${FINAL_CONTRA_GOLPES}`,
+      );
+    });
+
+    it.each([
+      [1, "A consulta de Maria foi cancelada."],
+      [3, "As consultas de Maria foram canceladas."],
+    ] as const)("fala do paciente em terceira pessoa com %i consulta(s)", (consultas, frase) => {
+      const dados: DadosDoTexto = { ...BASE, terceiraPessoa: true, suspensao: { intervalo: DIA_TODO, consultas } };
+
+      expect(montarTexto("ATENDIMENTO_SUSPENSO", dados).body).toBe(
+        `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro. ${frase} ` +
+          `Para marcar outro dia, ligue para a clínica. ${FINAL_CONTRA_GOLPES}`,
+      );
+    });
   });
 
   describe("paciente com responsável (terceira pessoa)", () => {

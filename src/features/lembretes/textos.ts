@@ -1,3 +1,5 @@
+import type { Intervalo } from "@/features/agenda/recorrencia";
+import { quandoDaSuspensao } from "@/features/suspensao/regras";
 import { diaRelativo, formatDataPorExtenso, primeiroNome } from "@/lib/datas";
 import type { ReminderKind } from "@/generated/prisma/client";
 import type { ReminderMessage } from "./canais/tipos";
@@ -26,6 +28,8 @@ export type DadosDoTexto = {
   agora: Date;
   /** O paciente tem responsável: o texto fala dele em terceira pessoa. */
   terceiraPessoa: boolean;
+  /** Aviso de atendimento suspenso: o intervalo e quantas consultas do paciente ele cancelou. */
+  suspensao?: { intervalo: Intervalo; consultas: number };
 };
 
 /** "amanhã, sexta-feira, 20 de novembro, às 14h" */
@@ -37,6 +41,14 @@ function quando(dados: DadosDoTexto): string {
   return relativo ? `${relativo}, ${minusculo}` : minusculo;
 }
 
+/** "A {clínica} não terá atendimento na quarta-feira, 3 de dezembro, das 8h às 12h." */
+function semAtendimento(dados: DadosDoTexto): string {
+  const quandoSuspenso = dados.suspensao ? ` ${quandoDaSuspensao(dados.suspensao.intervalo)}` : "";
+  return `A ${dados.clinicName} não terá atendimento${quandoSuspenso}.`;
+}
+
+const variasConsultas = (dados: DadosDoTexto): boolean => (dados.suspensao?.consultas ?? 1) > 1;
+
 type Corpo = (dados: DadosDoTexto, nome: string) => string;
 
 const CORPO: Record<ReminderKind, Corpo> = {
@@ -46,6 +58,8 @@ const CORPO: Record<ReminderKind, Corpo> = {
   CANCELADA: (d) => `A ${d.clinicName} cancelou sua consulta de ${quando(d)}. ${LIGUE_PARA_REMARCAR}`,
   SERIE_CRIADA: (d) => `A ${d.clinicName} marcou suas consultas: ${d.resumo ?? ""}.`,
   SERIE_CANCELADA: (d) => `A ${d.clinicName} cancelou suas consultas ${d.resumo ?? ""}. ${LIGUE_PARA_REMARCAR}`,
+  ATENDIMENTO_SUSPENSO: (d) =>
+    `${semAtendimento(d)} ${variasConsultas(d) ? "Suas consultas foram canceladas." : "Sua consulta foi cancelada."} ${LIGUE_PARA_REMARCAR}`,
 };
 
 const CORPO_TERCEIRA_PESSOA: Record<ReminderKind, Corpo> = {
@@ -56,6 +70,8 @@ const CORPO_TERCEIRA_PESSOA: Record<ReminderKind, Corpo> = {
   SERIE_CRIADA: (d, nome) => `A ${d.clinicName} marcou as consultas de ${nome}: ${d.resumo ?? ""}.`,
   SERIE_CANCELADA: (d, nome) =>
     `A ${d.clinicName} cancelou as consultas de ${nome} ${d.resumo ?? ""}. ${LIGUE_PARA_REMARCAR}`,
+  ATENDIMENTO_SUSPENSO: (d, nome) =>
+    `${semAtendimento(d)} ${variasConsultas(d) ? `As consultas de ${nome} foram canceladas.` : `A consulta de ${nome} foi cancelada.`} ${LIGUE_PARA_REMARCAR}`,
 };
 
 export function montarTexto(kind: ReminderKind, dados: DadosDoTexto): ReminderMessage {

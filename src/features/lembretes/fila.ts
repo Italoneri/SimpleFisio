@@ -20,6 +20,10 @@ export const chaveRemarcacao = (appointmentId: string, novoInicio: Date, remarca
 export const chaveSerie = (seriesId: string, kind: ReminderKind, quando: Date): string =>
   `${seriesId}:${kind}:${quando.toISOString()}`;
 
+/** Um aviso por paciente e por suspensão, mesmo que ele tenha várias consultas no intervalo. */
+export const chaveSuspensao = (suspensionId: string, patientId: string): string =>
+  `suspensao:${suspensionId}:${patientId}`;
+
 export type NovoAviso = {
   kind: ReminderKind;
   dedupeKey: string;

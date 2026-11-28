@@ -36,7 +36,15 @@ function descreverConflitos(conflitos: Conflito[]): string {
   return `Conflito de horário, nada foi gravado. ${linhas.join("; ")}${sufixo}.`;
 }
 
-const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito">, string> = {
+function descreverSuspensao(datas: Date[]): string {
+  if (datas.length <= 1) return "Neste horário a clínica não terá atendimento.";
+  const lista = datas.slice(0, MAX_CONFLITOS_NA_TELA).map((d) => `${formatDataCurta(d)} às ${formatHora(d)}`);
+  const resto = datas.length - lista.length;
+  const sufixo = resto > 0 ? ` (e mais ${resto})` : "";
+  return `A série não foi criada: nestas datas a clínica não terá atendimento: ${lista.join("; ")}${sufixo}. Crie a série depois desse dia ou reabra o atendimento.`;
+}
+
+const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito" | "suspenso">, string> = {
   proibido: "Você não tem permissão para fazer isso.",
   dados_invalidos: "O paciente não está mais disponível. Atualize a página.",
   nao_encontrada: "Consulta não encontrada. Atualize a página.",
@@ -44,7 +52,9 @@ const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito">, string> 
 };
 
 function mensagemDoErro(erro: ErroAgenda): string {
-  return erro.tipo === "conflito" ? descreverConflitos(erro.conflitos) : MENSAGEM_DE_ERRO[erro.tipo];
+  if (erro.tipo === "conflito") return descreverConflitos(erro.conflitos);
+  if (erro.tipo === "suspenso") return descreverSuspensao(erro.datas);
+  return MENSAGEM_DE_ERRO[erro.tipo];
 }
 
 const esquemaAgendar = z.object({
