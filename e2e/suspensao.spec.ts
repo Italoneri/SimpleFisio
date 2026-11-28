@@ -38,7 +38,11 @@ test.describe("suspender atendimento", () => {
     await page.waitForURL(/\/admin\/agenda\/suspensoes\/[^/]+$/);
     const telaDeAvisos = page.url();
     await expect(page.getByRole("heading", { name: "Atendimento suspenso" })).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("Antônia Pereira");
+    // O aviso sem consulta ligada precisa sair (com o canal console, "Enviado"), nunca "Não enviado".
+    await expect(async () => {
+      await page.goto(telaDeAvisos);
+      await expect(lista(page, "Enviado, ainda não visto (1)")).toContainText("Antônia Pereira", { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
 
     const contexto = await browser.newContext();
     const paciente = await contexto.newPage();

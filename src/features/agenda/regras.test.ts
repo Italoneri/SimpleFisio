@@ -64,6 +64,34 @@ describe("resumoDaSerie", () => {
 
     expect(resumo).toBe("toda segunda às 9h30, de 16 de novembro a 30 de novembro");
   });
+
+  describe("com datas puladas por atendimento suspenso", () => {
+    const TERCAS = {
+      diasDaSemana: [2],
+      primeira: new Date("2026-11-17T17:00:00Z"),
+      ultima: new Date("2026-12-15T17:00:00Z"),
+    };
+
+    it.each([
+      ["uma data", ["2026-12-01T17:00:00Z"], ", menos 1 de dezembro"],
+      ["duas datas", ["2026-11-24T17:00:00Z", "2026-12-08T17:00:00Z"], ", menos 24 de novembro e 8 de dezembro"],
+      [
+        "três datas",
+        ["2026-11-24T17:00:00Z", "2026-12-01T17:00:00Z", "2026-12-08T17:00:00Z"],
+        ", menos 24 de novembro, 1 de dezembro e 8 de dezembro",
+      ],
+    ])("diz %s que ficaram de fora", (_caso, puladas, final) => {
+      const resumo = resumoDaSerie({ ...TERCAS, puladas: puladas.map((d) => new Date(d)) });
+
+      expect(resumo).toBe(`toda terça às 14h, de 17 de novembro a 15 de dezembro${final}`);
+    });
+
+    it("não cita datas fora do período (a série só começa ou termina noutro dia)", () => {
+      const resumo = resumoDaSerie({ ...TERCAS, puladas: [new Date("2026-11-10T17:00:00Z"), new Date("2026-12-22T17:00:00Z")] });
+
+      expect(resumo).toBe("toda terça às 14h, de 17 de novembro a 15 de dezembro");
+    });
+  });
 });
 
 describe("podeTransicionar", () => {

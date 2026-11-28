@@ -55,10 +55,10 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | O que | Código | Teste |
 | --- | --- | --- |
 | Criar, remarcar e cancelar consulta | `src/features/agenda/consultas.ts`, `src/app/(equipe)/admin/agenda/` | `consultas.int.test.ts`, `e2e/admin.spec.ts` |
-| Recorrência (dias da semana, por N semanas) | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
+| Recorrência (dias da semana, por N semanas), com o resumo do aviso dizendo as datas puladas por suspensão | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
 | Sem profissional, sala nem limite por horário; o mesmo paciente não fica em dois horários que se sobrepõem, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgenda` em `consultas.ts`, restrição `appointment_patient_no_overlap` em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
 | Mudança de situação (confirmada, realizada, faltou, cancelada), toda feita pela recepção | `src/features/agenda/status.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
-| Suspender atendimento num intervalo: cancela só o que ainda não começou, um aviso por paciente, bloqueio de novas marcações (série inteira recusada), "Reabrir" sem restaurar | `src/features/suspensao/suspender.ts`, `bloqueio.ts`, `src/app/(equipe)/admin/agenda/suspender/` | `suspender.int.test.ts`, `e2e/suspensao.spec.ts` |
+| Suspender atendimento num intervalo: cancela só o que ainda não começou, um aviso por paciente, bloqueio de novas marcações (a série pula as datas suspensas e o aviso diz quais), "Reabrir" sem restaurar | `src/features/suspensao/suspender.ts`, `bloqueio.ts`, `src/app/(equipe)/admin/agenda/suspender/` | `suspender.int.test.ts`, `e2e/suspensao.spec.ts` |
 | Tela de avisos da suspensão ("Precisa ligar", "Já liguei", "Ciente") e recado no Início do paciente | `src/features/suspensao/avisos.ts`, `regras.ts`, `src/app/(equipe)/admin/agenda/suspensoes/`, `src/app/(paciente)/inicio/` | `avisos.int.test.ts`, `regras.test.ts`, `e2e/suspensao.spec.ts` |
 | "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
 | Cadastros de pacientes, equipe (só recepção, sem perfil) e configurações ("Como chegar à recepção") | `src/features/pacientes/cadastro.ts`, `equipe/`, `configuracoes/` | `cadastros.int.test.ts`, `e2e/admin.spec.ts` |
@@ -112,4 +112,3 @@ O histórico não é prontuário: não há campo para anotação clínica.
 - **Segundo fator para a equipe.** Só existe o ponto de extensão (`secondFactorRequired` em `loginEquipe.ts`).
 - **Suspender vários dias de uma vez (recesso).** Por enquanto, uma suspensão por dia.
 - **Atalhos Manhã, Tarde e Noite na suspensão.** Dependem dos horários que a clínica vai informar; entram em `ATALHOS_DE_HORARIO` (`src/features/suspensao/regras.ts`).
-- **Decisões pendentes do dono do projeto** (seção 15 do spec de 2026-11-27): como o e2e prova "Precisa ligar" (hoje os avisos são montados no banco pelo cenário) e se uma série que atravessa uma suspensão deve pular as datas (hoje é recusada inteira).

@@ -103,6 +103,7 @@ type AvisoFixo = {
 async function criarSuspensao(adminId: string): Promise<string> {
   const { db } = await import("../src/lib/db");
   const { deLocalParaUtc, diaLocal, somarDias, somarMinutos } = await import("../src/lib/datas");
+  const { chaveSuspensao } = await import("../src/features/lembretes/fila");
 
   const dia = somarDias(diaLocal(new Date()), 5);
   const suspensao = await db.serviceSuspension.create({
@@ -144,7 +145,7 @@ async function criarSuspensao(adminId: string): Promise<string> {
     await db.reminder.create({
       data: {
         kind: "ATENDIMENTO_SUSPENSO",
-        dedupeKey: `suspensao:${suspensao.id}:${paciente.id}`,
+        dedupeKey: chaveSuspensao(suspensao.id, paciente.id),
         patientId: paciente.id,
         suspensionId: suspensao.id,
         scheduledFor: agora,

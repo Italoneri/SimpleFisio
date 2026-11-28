@@ -47,7 +47,8 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
           <legend className="px-2 text-lg font-bold">Repetir toda semana (opcional)</legend>
           <p>
             Para sessões recorrentes, marque os dias da semana e informe por quantas semanas. Se alguma data
-            já tiver consulta deste paciente, nenhuma consulta é criada.
+            já tiver consulta deste paciente, nenhuma consulta é criada. Datas com atendimento suspenso são
+            puladas, e o aviso ao paciente diz quais.
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {DIAS_DA_SEMANA.map((diaDaSemana) => (

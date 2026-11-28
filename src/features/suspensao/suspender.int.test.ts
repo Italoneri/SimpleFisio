@@ -164,15 +164,34 @@ describe("suspender atendimento", () => {
       expect(remarcada).toEqual({ ok: false, error: { tipo: "suspenso", datas: [h("16:00")] } });
     });
 
-    it("criarSerie recusa a série inteira e informa as datas que caem na suspensão", async () => {
-      await suspender();
-
-      // Toda quarta às 14h (17h UTC) por 3 semanas, a partir de 25 de novembro: a segunda cai no dia 2.
-      const serie = await criarSerie(
+    // Toda quarta às 14h (17h UTC) a partir de 25 de novembro: a segunda data cai no dia 2, suspenso.
+    const quartas = (semanas: number, primeiroDia = "2026-11-25") =>
+      criarSerie(
         admin,
-        { patientId: mariaId, primeiroDia: "2026-11-25", diasDaSemana: [3], hora: "14:00", semanas: 3 },
+        { patientId: mariaId, primeiroDia, diasDaSemana: [3], hora: "14:00", semanas },
         new Date("2026-11-20T12:00:00Z"),
       );
+
+    it("criarSerie pula as datas suspensas e o aviso ao paciente diz quais", async () => {
+      await suspender();
+
+      const serie = await quartas(3);
+
+      expect(serie).toMatchObject({ ok: true, value: { total: 2 } });
+      const datas = await db.appointment.findMany({ orderBy: { startsAt: "asc" }, select: { startsAt: true } });
+      expect(datas.map((c) => c.startsAt)).toEqual([new Date("2026-11-25T17:00:00Z"), new Date("2026-12-09T17:00:00Z")]);
+      expect(await db.reminder.findFirstOrThrow({ where: { kind: "SERIE_CRIADA" } })).toMatchObject({
+        summary: "toda quarta às 14h, de 25 de novembro a 9 de dezembro, menos 2 de dezembro",
+      });
+      expect(await db.auditLog.findFirstOrThrow({ where: { action: "serie.criar" } })).toMatchObject({
+        details: { total: 2, puladas: 1 },
+      });
+    });
+
+    it("criarSerie recusa quando todas as datas caem na suspensão", async () => {
+      await suspender();
+
+      const serie = await quartas(1, "2026-12-02");
 
       expect(serie).toEqual({ ok: false, error: { tipo: "suspenso", datas: [h("17:00")] } });
       expect(await db.appointment.count()).toBe(0);

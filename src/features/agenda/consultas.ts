@@ -172,7 +172,11 @@ export async function criarConsulta(
   );
 }
 
-/** Cria todas as consultas de uma série, ou nenhuma se alguma data conflitar. */
+/**
+ * Cria as consultas de uma série, ou nenhuma se alguma data conflitar. Datas com atendimento
+ * suspenso são puladas, e o aviso ao paciente diz quais ("…, menos 2 de dezembro"): sem isso, o
+ * "toda terça, de X a Y" faria o paciente ir num dia sem atendimento.
+ */
 export async function criarSerie(
   actor: Ator,
   input: NovaSerie,
@@ -187,11 +191,11 @@ export async function criarSerie(
   return comBloqueioDeConflito(input.patientId, intervalos, () =>
     db.$transaction(async (tx) => {
       await travarAgenda(tx);
-      // Série que atravessa um dia suspenso é recusada inteira: se pulasse o dia, o aviso
-      // "toda terça, de X a Y" faria o paciente ir num dia sem atendimento.
-      const suspensas = await horariosSuspensos(tx, intervalos);
-      if (suspensas.length > 0) return err({ tipo: "suspenso", datas: suspensas });
-      const conflitos = await buscarConflitos(tx, input.patientId, intervalos);
+      const puladas = await horariosSuspensos(tx, intervalos);
+      const instantesPulados = new Set(puladas.map((data) => data.getTime()));
+      const marcadas = intervalos.filter((intervalo) => !instantesPulados.has(intervalo.startsAt.getTime()));
+      if (marcadas.length === 0) return err({ tipo: "suspenso", datas: puladas });
+      const conflitos = await buscarConflitos(tx, input.patientId, marcadas);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
       const serie = await tx.appointmentSeries.create({
@@ -203,7 +207,7 @@ export async function criarSerie(
         },
       });
       await tx.appointment.createMany({
-        data: intervalos.map((intervalo) => ({
+        data: marcadas.map((intervalo) => ({
           patientId: input.patientId,
           ...intervalo,
           scheduledAt: agora,
@@ -216,19 +220,19 @@ export async function criarSerie(
         action: "serie.criar",
         entityType: "AppointmentSeries",
         entityId: serie.id,
-        details: { total: intervalos.length },
+        details: { total: marcadas.length, puladas: puladas.length },
       });
-      await avisarSerieCriada(tx, { seriesId: serie.id, input, intervalos, agora });
-      return ok({ seriesId: serie.id, total: intervalos.length });
+      await avisarSerieCriada(tx, { seriesId: serie.id, input, marcadas, puladas, agora });
+      return ok({ seriesId: serie.id, total: marcadas.length });
     }),
   );
 }
 
 async function avisarSerieCriada(
   tx: Tx,
-  dados: { seriesId: string; input: NovaSerie; intervalos: Intervalo[]; agora: Date },
+  dados: { seriesId: string; input: NovaSerie; marcadas: Intervalo[]; puladas: Date[]; agora: Date },
 ): Promise<void> {
-  const futuras = dados.intervalos.filter((intervalo) => intervalo.startsAt > dados.agora);
+  const futuras = dados.marcadas.filter((intervalo) => intervalo.startsAt > dados.agora);
   const primeira = futuras.at(0);
   const ultima = futuras.at(-1);
   if (!primeira || !ultima) return;
@@ -243,6 +247,7 @@ async function avisarSerieCriada(
       diasDaSemana: dados.input.diasDaSemana,
       primeira: primeira.startsAt,
       ultima: ultima.startsAt,
+      puladas: dados.puladas,
     }),
     scheduledFor: dados.agora,
   });

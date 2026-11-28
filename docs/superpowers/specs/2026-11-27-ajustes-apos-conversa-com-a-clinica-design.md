@@ -386,6 +386,8 @@ O `.env.test` usa `NOTIFICATION_CHANNEL="console"`, e o `ConsoleChannel` sempre 
 2. **E2E com `webpush` sem chave privada**, para o aviso cair em `FALHOU`. Muda o canal de todos os e2e.
 3. **Padrão provisório (recomendado): não mexer em canal.** O e2e **prepara a suspensão, as consultas canceladas (com `suspensionId`) e os `Reminder` direto no banco**, pelo cenário (`e2e/cenario.ts`), em estados fixos (`SEM_DESTINO`, `FALHOU`, `ENVIADO`, com e sem `seenAt`), e só então abre a **tela** de avisos. **Não** monte esse cenário suspendendo pela tela e alterando os avisos depois: o `after(enviarAvisosAgora)` com o canal console marcaria tudo como `ENVIADO` e correria junto com o preparo do banco. O fluxo "admin suspende pela tela" é um teste e2e separado, que confere a suspensão, o recado no Início e o "ciente", sem depender do estado do envio. Os testes de integração cobrem o job com canal injetado (`new WebPushChannel(null)` resulta em falha; `WebPushChannel` com um envio falso e nenhuma inscrição resulta em `no_destination`).
 
+**Decidido em 2026-11-28: opção 3** (padrão provisório mantido). Os riscos aceitos estão em "Foco de revisão" no plano (`docs/superpowers/plans/2026-11-27-ajustes-clinica.md`), para a revisão final conferir.
+
 ### 15.B — Série semanal que atravessa uma suspensão
 
 `criarSerie` hoje é "tudo ou nada" quando há conflito. O aviso `SERIE_CRIADA` diz "toda terça, de X a Y": se a série pulasse um dia suspenso, o paciente iria nesse dia sem saber. Opções:
@@ -393,3 +395,5 @@ O `.env.test` usa `NOTIFICATION_CHANNEL="console"`, e o `ConsoleChannel` sempre 
 1. **Pular as datas** e acrescentar "menos {datas}" ao texto de `SERIE_CRIADA`. Mexe em texto de lembrete comum.
 2. **Padrão provisório (recomendado): recusar a série inteira** e mostrar quais datas caem na suspensão, no mesmo espírito do "tudo ou nada" de hoje. A recepção cria a série depois do dia suspenso, ou reabre a suspensão. Nenhum texto muda.
 3. Pular sem avisar o paciente: **não aceitável**.
+
+**Decidido em 2026-11-28: opção 1.** Motivo: uma série vai até 26 semanas, e a clínica deve cadastrar suspensões com antecedência (feriados, eventos); com a recusa inteira, toda série nova que passasse pelo dia suspenso seria recusada até lá. A série pula as datas suspensas e o resumo do `SERIE_CRIADA` termina com ", menos {datas}" (só as que caem entre a primeira e a última consulta). A série só é recusada se todas as datas caírem em suspensão.

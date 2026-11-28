@@ -32,6 +32,16 @@ Situações que o spec implica, que nenhum teste "natural" cobre e que mais pode
 4. **Suspensão confirmada às 10h para 8h–18h** → consulta das 9h (já começou) não é cancelada nem avisada. Teste na Tarefa 6.
 5. **Responsável removido de A, mas com sessão aberta vendo A e push ativo** → perde sessão em A (reapontada para B se houver) e para de receber push de A. Teste na Tarefa 4.
 
+### Riscos aceitos na decisão 15.A (revisão final: conferir)
+
+O e2e de "Precisa ligar" grava a suspensão, as consultas e os avisos direto no banco (`e2e/cenario.ts --suspensao`) e não passa pelo envio. Com isso:
+
+1. **Nenhum e2e prova que uma falha de envio vira "Precisa ligar".** Quem prova o caminho job → `SEM_DESTINO`/`FALHOU` são só os testes de integração (`avisos.int.test.ts`: `WebPushChannel(null)` → `FALHOU`, envio falso sem inscrição → `SEM_DESTINO`). Uma mudança em `registrarResultado` (`job.ts`) ou em `SITUACAO_DO_ENVIO` (`suspensao/regras.ts`) só é pega por eles: não os apague nem afrouxe.
+2. **O cenário pode divergir do código.** Ele monta os avisos à mão (status, `sentAt`, `seenAt`, `error`). A chave já vem de `chaveSuspensao`, mas se o job passar a gravar outro campo de que a tela dependa, o cenário continua "passando" com dados que o sistema não produz. Mudou o que o job grava num aviso de suspensão? Atualize `criarSuspensao` em `e2e/cenario.ts`.
+3. **O canal `console` sempre "envia".** No fluxo real do e2e (admin suspende pela tela) o aviso fica "Enviado". O teste confere que ele chega a "Enviado, ainda não visto" (e não a "Não enviado"), o que pega o aviso descartado por não ter consulta ligada; mas a demonstração no notebook com `console` nunca mostra "Precisa ligar".
+4. **"Enviado" não é "entregue".** Nenhum teste cobre push real (iPhone, Android em economia de bateria, celular desligado por mais de 24 h). Conferir à mão num aparelho real antes do uso na clínica.
+5. **"Ciente" depende de JavaScript.** É gravado por Server Action no `useEffect` do Início. Sem JavaScript, o paciente vê o recado mas fica em "Enviado, ainda não visto" (falha segura: a recepção liga).
+
 ---
 
 ## Textos dos avisos para revisão do dono do projeto (etapa 4 e 6)

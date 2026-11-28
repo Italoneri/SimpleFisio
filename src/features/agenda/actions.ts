@@ -36,12 +36,11 @@ function descreverConflitos(conflitos: Conflito[]): string {
   return `Conflito de horário, nada foi gravado. ${linhas.join("; ")}${sufixo}.`;
 }
 
+/** Uma série só é recusada assim quando todas as datas dela caem em atendimento suspenso. */
 function descreverSuspensao(datas: Date[]): string {
-  if (datas.length <= 1) return "Neste horário a clínica não terá atendimento.";
-  const lista = datas.slice(0, MAX_CONFLITOS_NA_TELA).map((d) => `${formatDataCurta(d)} às ${formatHora(d)}`);
-  const resto = datas.length - lista.length;
-  const sufixo = resto > 0 ? ` (e mais ${resto})` : "";
-  return `A série não foi criada: nestas datas a clínica não terá atendimento: ${lista.join("; ")}${sufixo}. Crie a série depois desse dia ou reabra o atendimento.`;
+  return datas.length <= 1
+    ? "Neste horário a clínica não terá atendimento."
+    : "A série não foi criada: em todas as datas a clínica não terá atendimento.";
 }
 
 const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito" | "suspenso">, string> = {
