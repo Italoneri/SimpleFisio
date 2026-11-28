@@ -70,6 +70,8 @@ export async function entrarComoEquipe(page: Page, email: string): Promise<void>
 
 /** Verifica WCAG 2.2 A e AA com o axe na página atual. */
 export async function esperarSemViolacoesDeAcessibilidade(page: Page): Promise<void> {
+  // Depois de navegar no cliente, a URL muda antes de o Next aplicar o <title> da nova rota.
+  await expect(page).toHaveTitle(/\S/);
   const resultado = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
