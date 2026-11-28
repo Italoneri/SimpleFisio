@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORTA = 3211;
 
 // Os testes de ponta a ponta usam o banco de testes (.env.test) e um servidor próprio.
-// O código de entrada é lido do arquivo gravado pelo FileSmsProvider (SMS_PROVIDER=arquivo).
+// O código de entrada é gerado direto no banco, como o admin faria (ver e2e/codigo.ts).
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
@@ -33,8 +33,6 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       NEXT_DIST_DIR: ".next-e2e",
-      SMS_PROVIDER: "arquivo",
-      SMS_FILE_PATH: ".e2e/sms.json",
       // Chave pública só de teste, para a tela de lembretes mostrar o botão de ativar.
       VAPID_PUBLIC_KEY: "BOPOwvm3jbuia7fCuw2WOOKZe5gitSpx_PMH2Bob-Uky-lG9vls2e0Cpz3bS0-VGHU9RHlAw79yCwTliQQYpODA",
     },

@@ -9,11 +9,12 @@ export type SendResult =
   | { status: "no_destination" }
   | { status: "failed"; error: string; retryable: boolean };
 
-export type NomeDoCanal = "console" | "webpush" | "sms" | "whatsapp";
+/** A clínica não terá nada que gere custo: sem SMS e sem API de WhatsApp. */
+export type NomeDoCanal = "console" | "webpush";
 
 /**
- * Canal de envio dos lembretes. O grupo ainda não decidiu o canal definitivo, então tudo o que
- * sabe "como enviar" fica atrás desta interface. Para trocar de canal, mude NOTIFICATION_CHANNEL.
+ * Canal de envio dos lembretes. Tudo o que sabe "como enviar" fica atrás desta interface.
+ * Para trocar de canal, mude NOTIFICATION_CHANNEL.
  *
  * `send` não deve lançar erro por falha de entrega: devolva { status: "failed" }.
  */

@@ -15,8 +15,6 @@ const CELULA = "border-b border-borda px-3 py-2 text-left align-top";
 const NOME_DO_CANAL: Record<string, string> = {
   console: "Console (desenvolvimento)",
   webpush: "Notificação do aplicativo",
-  sms: "SMS",
-  whatsapp: "WhatsApp",
 };
 
 const quando = (data: Date): string => `${formatDataCurta(data)} às ${formatHora(data)}`;
@@ -96,7 +94,7 @@ export default async function PaginaLembretes({ searchParams }: PageProps<"/admi
                     <td data-rotulo="Enviado em" className={`${CELULA} whitespace-nowrap`}>
                       {lembrete.sentAt ? quando(lembrete.sentAt) : "—"}
                     </td>
-                    <td data-rotulo="Canal" className={CELULA}>{lembrete.channel ? NOME_DO_CANAL[lembrete.channel] : "—"}</td>
+                    <td data-rotulo="Canal" className={CELULA}>{lembrete.channel ? (NOME_DO_CANAL[lembrete.channel] ?? lembrete.channel) : "—"}</td>
                     <td data-rotulo="Situação" className={`${CELULA} ${semDestino ? "font-bold text-perigo" : ""}`}>
                       {ROTULO_DO_ENVIO[lembrete.status]}
                     </td>

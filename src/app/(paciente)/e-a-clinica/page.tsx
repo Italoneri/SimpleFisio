@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Como saber se é mesmo a clínica?" 
 
 const A_CLINICA_NUNCA = [
   "Pede dinheiro, Pix, depósito ou dados do seu banco.",
-  "Pede senha ou o código de 6 números que chega por mensagem.",
+  "Pede senha ou o código de 6 números que a recepção entrega a você.",
   "Manda mensagem com link para você tocar.",
   "Pede para você instalar outro aplicativo.",
 ];
@@ -27,9 +27,17 @@ export default async function PaginaEAClinica() {
         </h2>
         <p className="mt-3 text-lg">Telefone</p>
         <p className="text-3xl font-bold">{formatPhoneDisplay(clinica.officialPhone)}</p>
-        <p className="mt-3 text-lg">WhatsApp</p>
-        <p className="text-3xl font-bold">{formatPhoneDisplay(clinica.officialWhatsapp)}</p>
-        <p className="mt-3 text-lg">Se a ligação ou a mensagem vier de outro número, desconfie.</p>
+        {clinica.officialWhatsapp ? (
+          <>
+            <p className="mt-3 text-lg">WhatsApp</p>
+            <p className="text-3xl font-bold">{formatPhoneDisplay(clinica.officialWhatsapp)}</p>
+          </>
+        ) : null}
+        <p className="mt-3 text-lg">
+          {clinica.officialWhatsapp
+            ? "Se a ligação ou a mensagem vier de outro número, desconfie."
+            : "Se a ligação vier de outro número, desconfie."}
+        </p>
       </section>
 
       <section aria-labelledby="nunca" className="flex flex-col gap-3">

@@ -17,8 +17,8 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 | O que | Código | Teste |
 | --- | --- | --- |
-| Entrada do paciente por código de 6 números (10 min, 5 tentativas) | `src/features/auth/otp.ts` | `otp.int.test.ts`, `e2e/entrada.spec.ts` |
-| Limites de pedidos por telefone e por IP | `src/features/auth/limites.ts` | `limites.int.test.ts` |
+| Entrada do paciente só pelo código de 6 números que a recepção gera (24 h, uso único, 5 tentativas); sem SMS | `src/features/auth/otp.ts`, `src/features/pacientes/cadastro.ts` | `otp.int.test.ts`, `cadastro.int.test.ts`, `e2e/entrada.spec.ts`, `e2e/admin.spec.ts` |
+| Limite por IP só das tentativas erradas (20 em 15 min) | `src/features/auth/limites.ts`, `verifyOtp` em `otp.ts` | `limites.int.test.ts`, `otp.int.test.ts` |
 | Celular compartilhado: tela "Quem é você?" e "Trocar de pessoa" | `src/app/(paciente)/entrar/quem/page.tsx`, `switchPatient` em `sessao.ts` | `sessao.int.test.ts`, `e2e/entrada.spec.ts`, `e2e/paciente.spec.ts` |
 | Sessão própria, token guardado só como hash | `src/features/auth/sessao.ts` | `sessao.int.test.ts` |
 | Entrada da equipe com e-mail e senha (argon2id) | `src/features/auth/loginEquipe.ts`, `senha.ts` | `sessao.int.test.ts`, `senha.test.ts` |
@@ -35,7 +35,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 | Job que cria, reserva e envia; rodar duas vezes não duplica | `src/features/lembretes/job.ts` | `job.int.test.ts` |
 | Rota de cron protegida por segredo | `src/app/api/cron/lembretes/route.ts` | `route.int.test.ts` |
 | Agendadores | `.github/workflows/lembretes.yml`, `scripts/cron.ts` | — |
-| Canal escolhido por `NOTIFICATION_CHANNEL` | `src/features/lembretes/canais/` | `webpush.int.test.ts` |
+| Canal escolhido por `NOTIFICATION_CHANNEL`: só `console` (desenvolvimento) e `webpush`, sem custo | `src/features/lembretes/canais/` | `webpush.int.test.ts`, `console.test.ts`, `env.test.ts` |
 | Registro dos envios para a recepção | `src/app/(equipe)/admin/lembretes/page.tsx` | `e2e/admin.spec.ts` |
 
 ### RF03 — Histórico de consultas do paciente
@@ -100,6 +100,4 @@ O histórico não é prontuário: não há campo para anotação clínica.
 
 ## O que ainda falta para o uso real
 
-- **Provedor de SMS.** `src/features/auth/sms/http.ts` é um stub. Sem ele, paciente só entra em modo de desenvolvimento, com o código no terminal.
-- **Canal definitivo dos lembretes.** Web Push funciona; SMS e WhatsApp são stubs com instruções no próprio arquivo.
 - **Segundo fator para a equipe.** Só existe o ponto de extensão (`secondFactorRequired` em `loginEquipe.ts`).

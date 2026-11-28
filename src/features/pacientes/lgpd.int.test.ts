@@ -114,7 +114,7 @@ describe("LGPD", () => {
       });
       expect(await db.session.count({ where: { patientId: joseId } })).toBe(1);
       expect(await db.pushSubscription.count({ where: { patientId: joseId } })).toBe(1);
-      // O código da clínica, criado no cadastro, e o pedido por SMS.
+      // O código criado no cadastro e o gerado depois.
       expect(await db.otpChallenge.count({ where: { phone: OUTRO_TELEFONE } })).toBe(2);
       expect(await db.appointment.findUniqueOrThrow({ where: { id: consultaDoJose } })).toMatchObject({
         status: "AGENDADA",

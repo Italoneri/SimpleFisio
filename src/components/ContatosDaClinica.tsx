@@ -14,14 +14,18 @@ export async function BotaoLigar({ variante = "primario" }: { variante?: Variant
   );
 }
 
-/** "Falar no WhatsApp": abre a conversa com o número oficial e uma mensagem inicial já escrita. */
+/**
+ * "Falar no WhatsApp": abre a conversa com o número oficial e uma mensagem inicial já escrita.
+ * O WhatsApp é opcional: sem número configurado, o botão não aparece.
+ */
 export async function BotaoWhatsapp() {
   const clinica = await obterClinica();
-  const texto = encodeURIComponent(clinica.whatsappGreeting);
+  if (!clinica.officialWhatsapp) return null;
+  const mensagem = clinica.whatsappGreeting ? `?text=${encodeURIComponent(clinica.whatsappGreeting)}` : "";
 
   return (
     <a
-      href={`https://wa.me/${semMais(clinica.officialWhatsapp)}?text=${texto}`}
+      href={`https://wa.me/${semMais(clinica.officialWhatsapp)}${mensagem}`}
       className={classesBotao("secundario")}
       rel="noopener noreferrer"
     >

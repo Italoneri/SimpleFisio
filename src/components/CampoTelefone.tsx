@@ -4,12 +4,13 @@ import { useState } from "react";
 import { mascararTelefone } from "@/lib/telefone";
 import { Campo } from "./Campo";
 
-type CampoTelefoneProps = { name?: string; rotulo?: string; valorInicial?: string };
+type CampoTelefoneProps = { name?: string; rotulo?: string; valorInicial?: string; obrigatorio?: boolean };
 
 export function CampoTelefone({
   name = "telefone",
   rotulo = "Número do celular com DDD",
   valorInicial = "",
+  obrigatorio = true,
 }: CampoTelefoneProps) {
   const [valor, setValor] = useState(mascararTelefone(valorInicial));
 
@@ -21,7 +22,7 @@ export function CampoTelefone({
       type="tel"
       inputMode="numeric"
       autoComplete="tel-national"
-      required
+      required={obrigatorio}
       value={valor}
       onChange={(evento) => setValor(mascararTelefone(evento.target.value))}
     />

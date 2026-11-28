@@ -22,10 +22,14 @@ export default async function PaginaFalar() {
         Telefone da clínica: <strong>{formatPhoneDisplay(clinica.officialPhone)}</strong>
       </p>
 
-      <BotaoWhatsapp />
-      <p className="text-lg">
-        WhatsApp da clínica: <strong>{formatPhoneDisplay(clinica.officialWhatsapp)}</strong>
-      </p>
+      {clinica.officialWhatsapp ? (
+        <>
+          <BotaoWhatsapp />
+          <p className="text-lg">
+            WhatsApp da clínica: <strong>{formatPhoneDisplay(clinica.officialWhatsapp)}</strong>
+          </p>
+        </>
+      ) : null}
 
       <Link href="/e-a-clinica" className="text-lg font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
         Como saber se é mesmo a clínica?

@@ -18,7 +18,7 @@ import {
   setSessionCookie,
 } from "./http";
 import { loginStaff, type LoginStaffError } from "./loginEquipe";
-import { pacientesDoTelefone, requestOtp, verifyOtp } from "./otp";
+import { pacientesDoTelefone, verifyOtp } from "./otp";
 import { createPatientSession, createStaffSession, destroySession, switchPatient } from "./sessao";
 
 const ERRO_TELEFONE: Record<PhoneError, string> = {
@@ -26,13 +26,12 @@ const ERRO_TELEFONE: Record<PhoneError, string> = {
   invalido: "Este não parece um número de celular. Digite o DDD e o número, por exemplo (62) 99999-1234.",
 };
 
-const MUITAS_TENTATIVAS =
-  "Você pediu muitos códigos em pouco tempo. Espere 15 minutos e tente de novo, ou ligue para a clínica.";
+const MUITAS_TENTATIVAS = "Muitas tentativas. Espere 15 minutos e tente de novo, ou ligue para a clínica.";
 
-// Uma resposta só para código errado, vencido ou bloqueado: quem digita o celular sem pedir SMS
-// não pode descobrir, pela mensagem, se aquele número tem um código da clínica ativo.
+// Uma resposta só para código errado, vencido ou bloqueado: quem digita um celular qualquer
+// não pode descobrir, pela mensagem, se aquele número é de paciente ou tem um código ativo.
 const ERRO_CODIGO =
-  "O código não confere ou não vale mais. Confira os 6 números e tente de novo. Se não der certo, peça um novo código.";
+  "O código não confere ou não vale mais. Confira os 6 números e tente de novo. Se não der certo, ligue para a clínica e peça um novo código.";
 
 const ERRO_LOGIN_EQUIPE: Record<LoginStaffError, string> = {
   invalid: "E-mail ou senha incorretos.",
@@ -44,36 +43,16 @@ const texto = (formData: FormData, campo: string): string => {
   return typeof valor === "string" ? valor : "";
 };
 
-export async function pedirCodigo(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+/**
+ * Guarda o número e vai para a tela do código. Não consulta o banco: qualquer número chega à
+ * mesma tela, para ninguém descobrir se um celular é de paciente.
+ */
+export async function informarTelefone(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const telefone = parsePhoneBR(texto(formData, "telefone"));
   if (!telefone.ok) return { erro: ERRO_TELEFONE[telefone.error] };
-
-  const resultado = await requestOtp({ phone: telefone.value, ip: await clientIp() });
-  if (resultado.status === "rate_limited") return { erro: MUITAS_TENTATIVAS };
 
   await setOtpPhoneCookie(telefone.value);
   redirect("/entrar/codigo");
-}
-
-/** Quem já recebeu um código da clínica vai direto para a tela do código: nenhum SMS é pedido. */
-export async function informarCodigoDaClinica(
-  _anterior: EstadoFormulario,
-  formData: FormData,
-): Promise<EstadoFormulario> {
-  const telefone = parsePhoneBR(texto(formData, "telefone"));
-  if (!telefone.ok) return { erro: ERRO_TELEFONE[telefone.error] };
-
-  await setOtpPhoneCookie(telefone.value);
-  redirect("/entrar/codigo?origem=clinica");
-}
-
-export async function reenviarCodigo(): Promise<EstadoFormulario> {
-  const phone = await getOtpPhoneCookie();
-  if (!phone) redirect(ROTA_ENTRAR_PACIENTE);
-
-  const resultado = await requestOtp({ phone, ip: await clientIp() });
-  if (resultado.status === "rate_limited") return { erro: MUITAS_TENTATIVAS };
-  return { aviso: "Enviamos um novo código. Ele vale por 10 minutos." };
 }
 
 export async function conferirCodigo(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
@@ -83,7 +62,8 @@ export async function conferirCodigo(_anterior: EstadoFormulario, formData: Form
   const code = texto(formData, "codigo").replace(/\D/g, "");
   if (code.length !== 6) return { erro: "O código tem 6 números. Confira e digite de novo." };
 
-  const resultado = await verifyOtp({ phone, code });
+  const resultado = await verifyOtp({ phone, code, ip: await clientIp() });
+  if (resultado.status === "rate_limited") return { erro: MUITAS_TENTATIVAS };
   if (resultado.status !== "ok") return { erro: ERRO_CODIGO };
 
   if (resultado.patients.length > 1) {

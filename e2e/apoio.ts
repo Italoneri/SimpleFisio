@@ -1,5 +1,4 @@
 import { exec } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -27,24 +26,29 @@ export async function prepararBanco(opcoes: { comConsultas?: boolean } = {}): Pr
   return JSON.parse(ultimaLinha) as Cenario;
 }
 
-/** Código de entrada da última mensagem gravada pelo FileSmsProvider. */
-export async function ultimoCodigo(): Promise<string> {
-  const { text } = JSON.parse(await readFile(".e2e/sms.json", "utf8")) as { text: string };
-  const codigo = /\b\d{6}\b/.exec(text)?.[0];
-  if (!codigo) throw new Error("Nenhum código encontrado na última mensagem");
+/** "62 90000-0002" → "+5562900000002". */
+const emE164 = (telefoneDigitado: string): string => `+55${telefoneDigitado.replace(/\D/g, "").slice(-11)}`;
+
+/** Gera um código da clínica para o celular, como o admin faria (ver e2e/codigo.ts). */
+export async function codigoDaClinica(telefoneDigitado: string): Promise<string> {
+  const { stdout } = await executarComando(`pnpm exec tsx e2e/codigo.ts ${emE164(telefoneDigitado)}`);
+  const codigo = stdout.trim().split(/\r?\n/).at(-1) ?? "";
+  if (!/^\d{6}$/.test(codigo)) throw new Error("Nenhum código gerado");
   return codigo;
 }
 
-export async function pedirCodigo(page: Page, telefoneDigitado: string): Promise<void> {
+/** Digita o celular em /entrar e chega à tela do código. */
+export async function informarTelefone(page: Page, telefoneDigitado: string): Promise<void> {
   await page.goto("/entrar");
   await page.getByLabel("Número do celular com DDD").fill(telefoneDigitado);
-  await page.getByRole("button", { name: "Receber código" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
 }
 
 export async function entrarComoPaciente(page: Page, telefoneDigitado: string, nome?: string): Promise<void> {
-  await pedirCodigo(page, telefoneDigitado);
-  await page.getByLabel("Código de 6 números").fill(await ultimoCodigo());
+  const codigo = await codigoDaClinica(telefoneDigitado);
+  await informarTelefone(page, telefoneDigitado);
+  await page.getByLabel("Código de 6 números").fill(codigo);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   if (nome) await page.getByRole("button", { name: nome }).click();
   await page.waitForURL("**/inicio");

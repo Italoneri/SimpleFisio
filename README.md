@@ -2,7 +2,7 @@
 
 Agendamento e lembretes para a ala de Fisioterapia da clínica-escola. Feito para pacientes idosos: letra grande, uma ação por tela, nada de link em mensagem e o mínimo de dados guardados (só nome e celular).
 
-- **Paciente:** entra com um código enviado ao celular, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
+- **Paciente:** entra com o código de 6 números que a recepção entrega em mãos, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
 - **Profissional:** vê a própria agenda e marca consulta como realizada ou falta.
 - **Admin (recepção):** cadastra pacientes, equipe e salas; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
 
@@ -24,7 +24,19 @@ pnpm dev                    # http://localhost:3000
 Para entrar:
 
 - **Equipe:** `http://localhost:3000/equipe/entrar`, com o e-mail e a senha de `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. Os profissionais do seed (`ana@clinica.local`, `bruno@clinica.local`, `carla@clinica.local`) usam a mesma senha.
-- **Paciente:** `http://localhost:3000/entrar`, com um celular do seed, por exemplo `(62) 90000-0002`. O código de 6 números aparece no terminal do `pnpm dev`. Enquanto o SMS não existe, o admin também gera um código de entrada (vale 24 horas) ao cadastrar o paciente ou em "Gerar novo código" na página dele, em `/admin/pacientes`. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
+- **Paciente:** gere o código em `/admin/pacientes` (aparece ao cadastrar o paciente ou em "Gerar novo código" na página dele; vale 24 horas e uma vez só). Depois abra `http://localhost:3000/entrar`, digite o celular, por exemplo `(62) 90000-0002`, e o código. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
+
+### Entrada do paciente
+
+Não existe SMS nem WhatsApp automático: a clínica não terá nada que gere custo. A única entrada é o código que a recepção gera e entrega em mãos. Ao gerar, o painel mostra este roteiro, que a recepção segue com o paciente:
+
+1. Peça para o paciente instalar o aplicativo na tela inicial.
+2. Peça para abrir o aplicativo pelo ícone.
+3. Só então digitar o celular e o código.
+
+Motivo: no iPhone, o aplicativo instalado não divide o login com o Safari, e o código é de uso único. Quem entra pelo Safari e depois instala precisa de um código novo.
+
+O código vale 24 horas, uma vez só, com 5 tentativas. Tentativas erradas também contam por IP (20 a cada 15 minutos); entradas certas não contam, porque no Wi-Fi da clínica todos saem pelo mesmo IP.
 
 Os lembretes saem quando a rota de cron é chamada. Em desenvolvimento, chame à mão ou deixe o agendador rodando em outro terminal:
 
@@ -43,8 +55,7 @@ Todas são validadas em `src/lib/env.ts`; o app não sobe se faltar alguma obrig
 | `OTP_PEPPER` | sim | Segredo usado no hash do código de entrada. Mínimo de 32 caracteres. |
 | `CRON_SECRET` | sim | Protege a rota `/api/cron/lembretes`. Mínimo de 16 caracteres. |
 | `TRUSTED_PROXY_HOPS` | não (padrão 1) | Quantos proxies seus ficam na frente do app. Vercel, túnel ou nginx: 1. Acesso direto: 0. Usado para limitar tentativas por IP. |
-| `SMS_PROVIDER` | não (padrão `console`) | `console` mostra o código no terminal e se recusa a rodar em produção. `http` é o provedor real, ainda não implementado. |
-| `NOTIFICATION_CHANNEL` | não (padrão `console`) | Canal dos lembretes: `console`, `webpush`, `sms` ou `whatsapp`. |
+| `NOTIFICATION_CHANNEL` | não (padrão `console`) | Canal dos lembretes: `console` (desenvolvimento) ou `webpush`. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | só com `webpush` | Chaves do Web Push. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | só no seed | Primeiro administrador. Senha com 10 caracteres ou mais. |
 | `SEED_DEMO` | não (padrão `false`) | `true` faz o seed criar também pacientes, profissionais e consultas fictícios. Nunca em produção: os profissionais fictícios usam a senha do admin. |
@@ -59,8 +70,6 @@ O canal fica em variável de ambiente, e não no painel, para ninguém ativar po
 | --- | --- |
 | `console` | Escreve o lembrete no terminal. Para desenvolvimento; em produção recusa o envio e o lembrete aparece como "Falhou". |
 | `webpush` | Funciona. Notificação do aplicativo instalado, sem custo. |
-| `sms` | Stub: registra "canal não configurado". Instruções em `src/features/lembretes/canais/sms.ts`. |
-| `whatsapp` | Stub. Instruções em `src/features/lembretes/canais/whatsapp.ts` (API oficial do WhatsApp Business). |
 
 Para ligar o Web Push:
 
@@ -81,11 +90,9 @@ pnpm dev
 cloudflared tunnel --url http://localhost:3000
 ```
 
-Abra no celular o endereço `https://….trycloudflare.com` que o `cloudflared` mostrar. O código de entrada continua aparecendo no terminal do notebook. Mantenha `TRUSTED_PROXY_HOPS="1"`.
+Abra no celular o endereço `https://….trycloudflare.com` que o `cloudflared` mostrar. O código de entrada é gerado pelo admin no painel, como em produção. Mantenha `TRUSTED_PROXY_HOPS="1"`.
 
 O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimento. Se usar outro serviço de túnel, acrescente o domínio dele em `allowedDevOrigins`.
-
-**Limite desta fase:** o provedor real de SMS ainda é um stub. Uma versão publicada só aceita login de paciente depois que o grupo escolher um provedor e implementar `src/features/auth/sms/http.ts`. A equipe entra normalmente, com e-mail e senha.
 
 ## Publicar
 

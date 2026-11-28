@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { resetDb } from "@/test/db";
-import { consumeRateLimit, ipDoCliente } from "./limites";
+import { cabeNoLimite, cabeNoLimitePorIp, consumeRateLimit, ipDoCliente } from "./limites";
 
 const AGORA = new Date("2026-11-20T15:00:00Z");
 const REGRA = { max: 3, windowMs: 60_000 };
@@ -25,6 +25,29 @@ describe("consumeRateLimit", () => {
 
     expect(await consumeRateLimit("a", REGRA, AGORA)).toBe(false);
     expect(await consumeRateLimit("b", REGRA, AGORA)).toBe(true);
+  });
+});
+
+describe("cabeNoLimite", () => {
+  beforeEach(resetDb);
+
+  it("só conta, sem registrar a tentativa", async () => {
+    for (let i = 0; i < 10; i += 1) expect(await cabeNoLimite("chave", REGRA, AGORA)).toBe(true);
+
+    expect(await db.rateLimitEvent.count()).toBe(0);
+  });
+
+  it("diz que não cabe quando as tentativas registradas chegam ao máximo", async () => {
+    for (let i = 0; i < 3; i += 1) await consumeRateLimit("chave", REGRA, AGORA);
+
+    expect(await cabeNoLimite("chave", REGRA, AGORA)).toBe(false);
+    expect(await cabeNoLimite("chave", REGRA, new Date(AGORA.getTime() + REGRA.windowMs))).toBe(true);
+  });
+
+  it("pula o limite por IP quando o IP é desconhecido", async () => {
+    for (let i = 0; i < 3; i += 1) await consumeRateLimit("ip:null", REGRA, AGORA);
+
+    expect(await cabeNoLimitePorIp("ip", null, REGRA, AGORA)).toBe(true);
   });
 });
 

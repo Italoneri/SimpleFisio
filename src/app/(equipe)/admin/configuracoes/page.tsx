@@ -35,16 +35,18 @@ export default async function PaginaConfiguracoes() {
         />
         <CampoTelefone
           name="whatsapp"
-          rotulo="WhatsApp oficial (botão “Falar no WhatsApp”)"
-          valorInicial={semDdi(clinica.officialWhatsapp)}
+          rotulo="WhatsApp oficial (opcional, botão “Falar no WhatsApp”)"
+          valorInicial={semDdi(clinica.officialWhatsapp ?? "")}
+          obrigatorio={false}
         />
         {/* Área de texto e não campo de uma linha: no celular a frase inteira não cabia e ficava cortada. */}
         <div className="flex flex-col gap-2">
           <label htmlFor="mensagemWhatsapp" className="text-lg font-bold">
-            Mensagem inicial do WhatsApp
+            Mensagem inicial do WhatsApp (opcional)
           </label>
           <p id="mensagemWhatsapp-ajuda" className="text-base text-texto-suave">
-            Texto que já vem escrito quando o paciente abre a conversa.
+            Texto que já vem escrito quando o paciente abre a conversa. Sem número de WhatsApp, nenhuma tela mostra
+            o WhatsApp.
           </p>
           <textarea
             id="mensagemWhatsapp"
@@ -52,8 +54,7 @@ export default async function PaginaConfiguracoes() {
             aria-describedby="mensagemWhatsapp-ajuda"
             rows={3}
             maxLength={200}
-            defaultValue={clinica.whatsappGreeting}
-            required
+            defaultValue={clinica.whatsappGreeting ?? ""}
             className={CLASSES_CAMPO}
           />
         </div>
@@ -87,7 +88,7 @@ export default async function PaginaConfiguracoes() {
         <Campo
           name="diasDeSessao"
           rotulo="Dias que o paciente fica conectado no celular"
-          ajuda="Depois desse prazo, o paciente recebe um novo código por SMS para entrar."
+          ajuda="Depois desse prazo, a recepção precisa gerar um novo código para o paciente entrar."
           type="number"
           min={1}
           max={365}

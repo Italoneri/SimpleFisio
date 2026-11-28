@@ -5,10 +5,10 @@ import {
   entrarComoPaciente,
   esperarBotoesGrandes,
   esperarSemViolacoesDeAcessibilidade,
-  pedirCodigo,
+  informarTelefone,
   prepararBanco,
   SENHA_EQUIPE,
-  ultimoCodigo,
+  codigoDaClinica,
 } from "./apoio";
 
 test.beforeEach(async () => {
@@ -16,15 +16,16 @@ test.beforeEach(async () => {
 });
 
 test.describe("entrada do paciente", () => {
-  test("entra com o código recebido por SMS", async ({ page }) => {
+  test("entra com o código da clínica", async ({ page }) => {
     await entrarComoPaciente(page, "62 90000-0002");
 
     await expect(page).toHaveURL(/\/inicio$/);
   });
 
   test("pergunta “Quem é você?” quando o celular é compartilhado", async ({ page }) => {
-    await pedirCodigo(page, "62900000001");
-    await page.getByLabel("Código de 6 números").fill(await ultimoCodigo());
+    const codigo = await codigoDaClinica("62900000001");
+    await informarTelefone(page, "62900000001");
+    await page.getByLabel("Código de 6 números").fill(codigo);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
 
     await expect(page.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
@@ -50,7 +51,7 @@ test.describe("entrada do paciente", () => {
       await campo.pressSequentially(digitado);
 
       await expect(campo).toHaveValue("(62) 90000-0002");
-      await page.getByRole("button", { name: "Receber código" }).click();
+      await page.getByRole("button", { name: "Continuar" }).click();
       await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
     });
   }
@@ -58,7 +59,7 @@ test.describe("entrada do paciente", () => {
   test("explica o que fazer quando o número está incompleto", async ({ page }) => {
     await page.goto("/entrar");
     await page.getByLabel("Número do celular com DDD").fill("90000-0002");
-    await page.getByRole("button", { name: "Receber código" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
 
     await expect(alertaDoFormulario(page)).toHaveText(
       "O número parece incompleto. Confira se colocou o DDD.",
@@ -66,25 +67,26 @@ test.describe("entrada do paciente", () => {
   });
 
   test("mostra a mesma tela para um número que não é de paciente", async ({ page }) => {
-    await pedirCodigo(page, "62 90000-0555");
+    await informarTelefone(page, "62 90000-0555");
 
-    await expect(page.getByText("Se este número estiver cadastrado")).toBeVisible();
+    await expect(page.getByText("Digite o código que a clínica passou para este número")).toBeVisible();
+    await expect(page.getByText("(62) 90000-0555")).toBeVisible();
   });
 
-  test("avisa quando o código não confere e deixa pedir outro", async ({ page }) => {
-    await pedirCodigo(page, "62 90000-0002");
-    const certo = await ultimoCodigo();
+  test("avisa quando o código não confere e indica ligar para a clínica", async ({ page }) => {
+    const certo = await codigoDaClinica("62 90000-0002");
+    await informarTelefone(page, "62 90000-0002");
     await page.getByLabel("Código de 6 números").fill(certo === "000000" ? "111111" : "000000");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
 
     await expect(alertaDoFormulario(page)).toContainText("O código não confere");
 
-    await page.getByRole("button", { name: "Enviar novo código" }).click();
-    await expect(page.getByRole("status")).toContainText("Enviamos um novo código");
+    await expect(page.getByRole("button", { name: "Enviar novo código" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ligar para a clínica" })).toBeVisible();
   });
 
   test("usa teclado numérico e preenchimento automático no campo do código", async ({ page }) => {
-    await pedirCodigo(page, "62 90000-0002");
+    await informarTelefone(page, "62 90000-0002");
     const campo = page.getByLabel("Código de 6 números");
 
     await expect(campo).toHaveAttribute("inputmode", "numeric");
@@ -96,7 +98,7 @@ test.describe("entrada do paciente", () => {
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarBotoesGrandes(page);
 
-    await pedirCodigo(page, "62 90000-0002");
+    await informarTelefone(page, "62 90000-0002");
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarBotoesGrandes(page);
   });
@@ -139,10 +141,10 @@ test.describe("formulário enviado antes de o JavaScript carregar", () => {
     await expect(page).toHaveURL(/\/admin\/agenda/);
   });
 
-  test("o paciente recebe o código mesmo assim", async ({ page }) => {
+  test("o paciente chega à tela do código mesmo assim", async ({ page }) => {
     await page.goto("/entrar");
     await page.getByLabel("Número do celular com DDD").fill("62900000002");
-    await page.getByRole("button", { name: "Receber código" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
 
     await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
   });

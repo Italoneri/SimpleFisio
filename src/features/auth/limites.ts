@@ -6,13 +6,28 @@ export type RegraDeLimite = { max: number; windowMs: number };
 const MINUTO = 60_000;
 
 export const LIMITES = {
-  otpPorTelefone: { max: 3, windowMs: 15 * MINUTO },
-  otpPorIp: { max: 10, windowMs: 60 * MINUTO },
+  /** Só tentativas erradas contam: entradas certas no Wi-Fi da clínica (mesmo IP) não gastam o limite. */
+  codigoPorIp: { max: 20, windowMs: 15 * MINUTO },
   loginPorEmail: { max: 5, windowMs: 15 * MINUTO },
   loginPorIp: { max: 20, windowMs: 15 * MINUTO },
 } as const satisfies Record<string, RegraDeLimite>;
 
 const hashDaChave = (chave: string): string => createHash("sha256").update(chave).digest("hex");
+
+const inicioDaJanela = (regra: RegraDeLimite, agora: Date): Date => new Date(agora.getTime() - regra.windowMs);
+
+/**
+ * Diz se ainda cabe uma tentativa, sem registrar nada. Serve para "conferir antes e registrar só
+ * ao errar" (código de entrada). Isso não é atômico: erros ao mesmo tempo podem passar um pouco do
+ * máximo. Aceito, porque o limite de tentativas de cada código continua valendo e é ele que
+ * protege o código.
+ */
+export async function cabeNoLimite(chave: string, regra: RegraDeLimite, agora: Date = new Date()): Promise<boolean> {
+  const usadas = await db.rateLimitEvent.count({
+    where: { keyHash: hashDaChave(chave), createdAt: { gt: inicioDaJanela(regra, agora), lte: agora } },
+  });
+  return usadas < regra.max;
+}
 
 /**
  * Registra uma tentativa e diz se ela cabe no limite.
@@ -26,7 +41,7 @@ export async function consumeRateLimit(
   agora: Date = new Date(),
 ): Promise<boolean> {
   const keyHash = hashDaChave(chave);
-  const desde = new Date(agora.getTime() - regra.windowMs);
+  const desde = inicioDaJanela(regra, agora);
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${keyHash}, 0))::text`;
@@ -40,10 +55,21 @@ export async function consumeRateLimit(
   });
 }
 
+/** Como `cabeNoLimite`, para o IP. IP desconhecido sempre cabe (ver `consumirLimitePorIp`). */
+export async function cabeNoLimitePorIp(
+  prefixo: string,
+  ip: string | null,
+  regra: RegraDeLimite,
+  agora: Date = new Date(),
+): Promise<boolean> {
+  if (ip === null) return true;
+  return cabeNoLimite(`${prefixo}:${ip}`, regra, agora);
+}
+
 /**
  * Limite por IP. Quando o IP não é conhecido, este limite é pulado: juntar todos os acessos
  * numa chave única deixaria qualquer pessoa travar a entrada de todos os outros.
- * Nesses casos continuam valendo os limites por telefone e por e-mail.
+ * Nesses casos continuam valendo o limite de tentativas de cada código e o limite por e-mail.
  */
 export async function consumirLimitePorIp(
   prefixo: string,

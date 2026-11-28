@@ -7,7 +7,6 @@ import {
   esperarSemRolagemLateral,
   esperarSemViolacoesDeAcessibilidade,
   esperarTabelasSemRolagem,
-  pedirCodigo,
   prepararBanco,
   type Cenario,
 } from "./apoio";
@@ -46,7 +45,7 @@ async function codigoDoAviso(page: Page): Promise<string> {
 async function abrirTelaDoCodigoDaClinica(page: Page, telefoneDigitado: string): Promise<void> {
   await page.goto("/entrar");
   await page.getByLabel("Número do celular com DDD").fill(telefoneDigitado);
-  await page.getByRole("button", { name: "Já tenho um código da clínica" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
 }
 
@@ -71,6 +70,7 @@ test.describe("painel do admin", () => {
     await page.getByLabel("Celular com DDD").fill("62900000777");
     await page.getByRole("button", { name: "Cadastrar" }).click();
     await expect(page.getByRole("status")).toContainText("Código de entrada");
+    await expect(page.getByRole("status")).toContainText("instalar o aplicativo na tela inicial");
     const codigo = await codigoDoAviso(page);
 
     const contexto = await browser.newContext();
@@ -78,24 +78,6 @@ test.describe("painel do admin", () => {
     await abrirTelaDoCodigoDaClinica(paciente, "62900000777");
     await expect(paciente.getByText("O código da clínica vale por 24 horas.")).toBeVisible();
     await expect(paciente.getByRole("button", { name: "Enviar novo código" })).toHaveCount(0);
-    await paciente.getByLabel("Código de 6 números").fill(codigo);
-    await paciente.getByRole("button", { name: "Entrar", exact: true }).click();
-
-    await paciente.waitForURL("**/inicio");
-    await contexto.close();
-  });
-
-  test("entra com o código da clínica mesmo depois de esgotar os pedidos de SMS", async ({ page, browser }) => {
-    await entrarComoEquipe(page, "admin@teste.local");
-    await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
-    await page.getByRole("button", { name: "Gerar novo código" }).click();
-    await expect(page.getByRole("status")).toContainText("Anote agora");
-    const codigo = await codigoDoAviso(page);
-
-    const contexto = await browser.newContext();
-    const paciente = await contexto.newPage();
-    for (let pedido = 0; pedido < 3; pedido += 1) await pedirCodigo(paciente, "62900000002");
-    await abrirTelaDoCodigoDaClinica(paciente, "62900000002");
     await paciente.getByLabel("Código de 6 números").fill(codigo);
     await paciente.getByRole("button", { name: "Entrar", exact: true }).click();
 

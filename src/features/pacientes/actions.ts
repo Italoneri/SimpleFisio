@@ -18,10 +18,15 @@ const nome = z
 
 const ERRO_TELEFONE = "Confira o celular: DDD e número, por exemplo (62) 99999-1234.";
 
+// No iPhone, o aplicativo instalado não divide o login com o Safari, e o código é de uso único:
+// quem entra pelo Safari e só depois instala precisaria de um código novo.
+const ROTEIRO_DA_RECEPCAO =
+  "1) Peça para o paciente instalar o aplicativo na tela inicial. 2) Peça para abrir o aplicativo pelo ícone. 3) Só então digitar o celular e o código.";
+
 /** O admin só vê o código aqui, uma vez. Depois disso, só gerando outro. */
 function avisoDoCodigo({ code, expiresAt }: CodigoEmitido): string {
   const legivel = `${code.slice(0, 3)} ${code.slice(3)}`;
-  return `Código de entrada: ${legivel}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo.`;
+  return `Código de entrada: ${legivel}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
 }
 
 type DadosValidos = { name: string; phone: string };

@@ -30,7 +30,7 @@ describe("código de acesso do paciente", () => {
     const { codigo } = await cadastrar();
 
     expect(codigo.code).toMatch(/^\d{6}$/);
-    expect(await verifyOtp({ phone: TELEFONE, code: codigo.code })).toMatchObject({
+    expect(await verifyOtp({ phone: TELEFONE, code: codigo.code, ip: null })).toMatchObject({
       status: "ok",
       patients: [{ firstName: "Maria" }],
     });
@@ -68,9 +68,9 @@ describe("código de acesso do paciente", () => {
     if (!novo.ok) throw new Error("esperava gerar o código");
 
     if (antigo.code !== novo.value.code) {
-      expect(await verifyOtp({ phone: TELEFONE, code: antigo.code })).toMatchObject({ status: "invalid" });
+      expect(await verifyOtp({ phone: TELEFONE, code: antigo.code, ip: null })).toMatchObject({ status: "invalid" });
     }
-    expect(await verifyOtp({ phone: TELEFONE, code: novo.value.code })).toMatchObject({ status: "ok" });
+    expect(await verifyOtp({ phone: TELEFONE, code: novo.value.code, ip: null })).toMatchObject({ status: "ok" });
   });
 
   it("gera código que vale para o casal no mesmo celular", async () => {
@@ -80,7 +80,7 @@ describe("código de acesso do paciente", () => {
     const codigo = await gerarCodigoDeAcesso(admin, jose.id);
     if (!codigo.ok) throw new Error("esperava gerar o código");
 
-    const entrada = await verifyOtp({ phone: TELEFONE, code: codigo.value.code });
+    const entrada = await verifyOtp({ phone: TELEFONE, code: codigo.value.code, ip: null });
     expect(entrada.status === "ok" && entrada.patients.map((p) => p.firstName).sort()).toEqual(["José", "Maria"]);
   });
 

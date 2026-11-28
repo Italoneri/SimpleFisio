@@ -96,7 +96,7 @@ fluxo logs caddy | grep -i "certificate obtained"   # certificado do fisio.duckd
 curl -I https://fisio.duckdns.org/entrar
 ```
 
-Abra `https://fisio.duckdns.org/equipe/entrar` e entre com o admin. O paciente entra em `/entrar` com o código que o admin gera em `/admin/pacientes` (ainda não existe envio de SMS).
+Abra `https://fisio.duckdns.org/equipe/entrar` e entre com o admin. O paciente entra em `/entrar` com o código que o admin gera em `/admin/pacientes` (não existe SMS: a recepção entrega o código em mãos, seguindo o roteiro que aparece na tela).
 
 O Caddy do Fluxo grava o IP de quem acessa em `X-Forwarded-For`, e o app lê esse IP com `TRUSTED_PROXY_HOPS=1` para limitar tentativas de login.
 

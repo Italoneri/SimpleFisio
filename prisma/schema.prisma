@@ -147,17 +147,10 @@ model Appointment {
   @@index([startsAt])
 }
 
-enum OtpOrigin {
-  /// Pedido pelo paciente na tela de entrada e enviado por SMS.
-  SMS
-  /// Gerado por um admin e entregue em mãos ao paciente.
-  CLINICA
-}
-
+/// Código de entrada gerado pela recepção e entregue em mãos (não existe SMS).
 model OtpChallenge {
   id         String    @id @default(cuid())
   phone      String
-  origin     OtpOrigin @default(SMS)
   /// HMAC-SHA256 do código; o código em si nunca é gravado.
   codeHash   String
   expiresAt  DateTime  @db.Timestamptz(3)
@@ -165,7 +158,7 @@ model OtpChallenge {
   consumedAt DateTime? @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
-  @@index([phone, origin, createdAt])
+  @@index([phone, createdAt])
 }
 
 model Session {
@@ -235,9 +228,9 @@ model ClinicSettings {
   clinicName             String
   /// E.164
   officialPhone          String
-  /// E.164
-  officialWhatsapp       String
-  whatsappGreeting       String
+  /// E.164. Opcional: sem número, nenhuma tela mostra WhatsApp.
+  officialWhatsapp       String?
+  whatsappGreeting       String?
   reminderOffsetsMinutes Int[]    @default([1440, 120])
   patientSessionDays     Int      @default(90)
   defaultDurationMinutes Int      @default(50)

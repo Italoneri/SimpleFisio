@@ -7,9 +7,9 @@ export type DadosDaClinica = {
   clinicName: string;
   /** E.164 */
   officialPhone: string;
-  /** E.164 */
-  officialWhatsapp: string;
-  whatsappGreeting: string;
+  /** E.164. Nulo: a clínica não usa WhatsApp. */
+  officialWhatsapp: string | null;
+  whatsappGreeting: string | null;
   /** Antecedência de cada lembrete, em minutos (padrão: 24 h e 2 h). */
   reminderOffsetsMinutes: number[];
   patientSessionDays: number;

@@ -22,9 +22,23 @@ function lerAntecedencias(valor: string): number[] | null {
   return [...new Set(horas)].sort((a, b) => b - a).map((h) => h * MINUTOS_POR_HORA);
 }
 
+const vazioComoNulo = (valor: string): string | null => (valor === "" ? null : valor);
+
+/** O WhatsApp da clínica é opcional: os dois campos vazios tiram o WhatsApp de todas as telas. */
+function lerWhatsapp(formData: FormData): { ok: true; numero: string | null } | { ok: false } {
+  const digitado = texto(formData, "whatsapp");
+  if (digitado === "") return { ok: true, numero: null };
+  const whatsapp = parsePhoneBR(digitado);
+  return whatsapp.ok ? { ok: true, numero: whatsapp.value } : { ok: false };
+}
+
 const esquema = z.object({
   clinicName: z.string().min(2, "Digite o nome da clínica.").max(80),
-  whatsappGreeting: z.string().min(2, "Digite a mensagem inicial do WhatsApp.").max(200),
+  whatsappGreeting: z
+    .string()
+    .max(200, "A mensagem inicial do WhatsApp tem no máximo 200 letras.")
+    .transform(vazioComoNulo)
+    .refine((valor) => valor === null || valor.length >= 2, "A mensagem inicial do WhatsApp está muito curta."),
   patientSessionDays: z.coerce.number().int().min(1, "A sessão do paciente dura pelo menos 1 dia.").max(365),
   defaultDurationMinutes: z.coerce.number().int().min(10, "A consulta dura pelo menos 10 minutos.").max(240),
   maxPatientsPerSlot: z.coerce.number().int().min(1, "Cada horário recebe pelo menos 1 paciente.").max(50),
@@ -45,10 +59,10 @@ export async function atualizarClinicaAction(
   if (!dados.success) return { erro: primeiroErro(dados.error) };
 
   const telefone = parseClinicPhoneBR(texto(formData, "telefone"));
-  const whatsapp = parsePhoneBR(texto(formData, "whatsapp"));
+  const whatsapp = lerWhatsapp(formData);
   if (!telefone.ok || !whatsapp.ok) {
     return {
-      erro: "Confira os números oficiais, com DDD. O telefone pode ser fixo ou celular; o WhatsApp precisa ser celular.",
+      erro: "Confira os números oficiais, com DDD. O telefone pode ser fixo ou celular; o WhatsApp, se tiver, precisa ser celular.",
     };
   }
   const antecedencias = lerAntecedencias(texto(formData, "antecedencias"));
@@ -59,7 +73,7 @@ export async function atualizarClinicaAction(
   const resultado = await atualizarClinica(session, {
     ...dados.data,
     officialPhone: telefone.value,
-    officialWhatsapp: whatsapp.value,
+    officialWhatsapp: whatsapp.numero,
     reminderOffsetsMinutes: antecedencias,
   });
   if (!resultado.ok) return { erro: "Você não tem permissão para fazer isso." };

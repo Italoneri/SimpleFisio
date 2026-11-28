@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { criarPaciente, resetDb } from "@/test/db";
-import { SmsChannel } from "./sms";
-import type { NotificationChannel } from "./tipos";
 import { WebPushChannel, type EnviarPush } from "./webpush";
-import { WhatsAppChannel } from "./whatsapp";
 
 const MENSAGEM = { title: "Clínica Teste", body: "Olá, Maria." };
 
@@ -78,16 +75,5 @@ describe("WebPushChannel", () => {
 
     expect(resultado).toMatchObject({ status: "failed", retryable: true });
     expect(await db.pushSubscription.count()).toBe(1);
-  });
-});
-
-describe("canais ainda não implementados", () => {
-  const stubs: NotificationChannel[] = [new SmsChannel(), new WhatsAppChannel()];
-
-  it.each(stubs)("$name falha de forma definitiva e explica por quê", async (canal) => {
-    const resultado = await canal.send(MENSAGEM, { patientId: "x", phone: "+5562900000001" });
-
-    expect(resultado).toMatchObject({ status: "failed", retryable: false });
-    expect(resultado.status === "failed" && resultado.error).toContain("não configurado");
   });
 });
