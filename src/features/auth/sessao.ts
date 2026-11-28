@@ -15,7 +15,7 @@ export type StaffSession = {
   kind: "STAFF";
   sessionId: string;
   userId: string;
-  role: "ADMIN" | "PROFISSIONAL";
+  role: "ADMIN";
 };
 
 export type SessionData = PatientSession | StaffSession;

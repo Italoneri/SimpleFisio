@@ -13,7 +13,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 ## Requisitos funcionais
 
-### RF01 — Três perfis com autorização no servidor
+### RF01 — Paciente e recepção, com autorização no servidor
 
 | O que | Código | Teste |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 | O que | Código | Teste |
 | --- | --- | --- |
-| Consultas passadas com data, horário, profissional e situação | `historico` em `src/features/agenda/consultas.ts`, `src/app/(paciente)/historico/page.tsx` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
+| Consultas passadas com data, horário e situação | `historico` em `src/features/agenda/consultas.ts`, `src/app/(paciente)/historico/page.tsx` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
 
 O histórico não é prontuário: não há campo para anotação clínica.
 
@@ -52,11 +52,11 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | --- | --- | --- |
 | Criar, remarcar e cancelar consulta | `src/features/agenda/consultas.ts`, `src/app/(equipe)/admin/agenda/` | `consultas.int.test.ts`, `e2e/admin.spec.ts` |
 | Recorrência (dias da semana, por N semanas) | `src/features/agenda/recorrencia.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
-| Limite de pacientes por horário de cada profissional, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgendaDoProfissional` em `consultas.ts`, restrição de exclusão em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
-| Mudança de situação (realizada, faltou, cancelada) por perfil | `src/features/agenda/status.ts` | `regras.test.ts` |
+| Sem profissional, sala nem limite por horário; o mesmo paciente não fica em dois horários que se sobrepõem, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgenda` em `consultas.ts`, restrição `appointment_patient_no_overlap` em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
+| Mudança de situação (confirmada, realizada, faltou, cancelada), toda feita pela recepção | `src/features/agenda/status.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
 | "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
-| Agenda do profissional | `src/app/(equipe)/profissional/agenda/page.tsx` | `e2e/admin.spec.ts` |
-| Cadastros de pacientes, equipe, salas e configurações | `src/features/pacientes/cadastro.ts`, `equipe/`, `salas/`, `configuracoes/` | `cadastros.int.test.ts` |
+| Cadastros de pacientes, equipe (só recepção, sem perfil) e configurações ("Como chegar à recepção") | `src/features/pacientes/cadastro.ts`, `equipe/`, `configuracoes/` | `cadastros.int.test.ts`, `e2e/admin.spec.ts` |
+| Início do paciente leva à recepção: dia, hora e "Venha à recepção da Fisioterapia" | `src/app/(paciente)/inicio/page.tsx` | `e2e/paciente.spec.ts` |
 
 ### Aplicativo instalável (PWA) com Web Push
 

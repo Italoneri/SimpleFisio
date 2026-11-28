@@ -18,8 +18,6 @@ export type ExportacaoPaciente = {
     fim: string;
     status: string;
     respostaDoPaciente: string | null;
-    profissional: string;
-    sala: string | null;
   }[];
   lembretes: {
     tipo: string;
@@ -63,11 +61,7 @@ export async function exportarPaciente(
   const paciente = await db.patient.findFirst({
     where: { id, anonymizedAt: null },
     include: {
-      appointments: {
-        orderBy: { startsAt: "asc" },
-        take: LIMITE_DA_EXPORTACAO,
-        include: { professional: { select: { name: true } }, room: { select: { name: true } } },
-      },
+      appointments: { orderBy: { startsAt: "asc" }, take: LIMITE_DA_EXPORTACAO },
       reminders: { orderBy: { scheduledFor: "asc" }, take: LIMITE_DA_EXPORTACAO },
     },
   });
@@ -88,8 +82,6 @@ export async function exportarPaciente(
       fim: consulta.endsAt.toISOString(),
       status: consulta.status,
       respostaDoPaciente: consulta.patientResponse,
-      profissional: consulta.professional.name,
-      sala: consulta.room?.name ?? null,
     })),
     lembretes: paciente.reminders.map((lembrete) => ({
       tipo: lembrete.kind,
@@ -133,7 +125,7 @@ export async function anonimizarPaciente(
     await tx.patient.update({ where: { id }, data: { name: null, phone: null, active: false, anonymizedAt: agora } });
     const removidos = await removerAcessos(tx, id);
     await removerCodigosDeEntrada(tx, paciente.phone);
-    // Consulta futura de alguém sem identidade só ocuparia o horário do profissional.
+    // Consulta futura de alguém sem identidade só ocuparia a agenda.
     const canceladas = await tx.appointment.updateMany({
       where: { patientId: id, startsAt: { gt: agora }, status: { in: ["AGENDADA", "CONFIRMADA"] } },
       data: { status: "CANCELADA" },

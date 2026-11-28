@@ -8,10 +8,10 @@ import type { Appointment, AppointmentStatus, PatientResponse } from "@/generate
 import { expandirRecorrencia, resumoDaSerie, type Intervalo } from "./recorrencia";
 import { podeTransicionar, STATUS_ATIVOS } from "./status";
 
-export type Ator = { userId: string; role: "ADMIN" | "PROFISSIONAL" };
+export type Ator = { userId: string; role: "ADMIN" };
 
-/** "lotado": o profissional já atende o máximo de pacientes naquele horário. "paciente": ele já está marcado ali. */
-export type Conflito = { tipo: "lotado" | "paciente"; startsAt: Date };
+/** O paciente já está marcado em um horário que se sobrepõe. */
+export type Conflito = { tipo: "paciente"; startsAt: Date };
 
 export type ErroAgenda =
   | { tipo: "proibido" }
@@ -20,24 +20,15 @@ export type ErroAgenda =
   | { tipo: "transicao_invalida" }
   | { tipo: "conflito"; conflitos: Conflito[] };
 
-export type NovaConsulta = {
-  patientId: string;
-  professionalId: string;
-  roomId?: string;
-  startsAt: Date;
-};
+export type NovaConsulta = { patientId: string; startsAt: Date };
 
 export type NovaSerie = {
   patientId: string;
-  professionalId: string;
-  roomId?: string;
   primeiroDia: string;
   diasDaSemana: number[];
   hora: string;
   semanas: number;
 };
-
-type Participantes = { patientId: string; professionalId: string; roomId?: string };
 
 const DURACAO_PADRAO_MIN = 50;
 const LIMITE_DA_AGENDA = 500;
@@ -49,9 +40,9 @@ const TRANSICAO_INVALIDA = err<ErroAgenda>({ tipo: "transicao_invalida" });
 
 // ---------- Conflitos ----------
 
-const LIMITE_PADRAO_POR_HORARIO = 4;
-const LIMITE_DE_OCUPADAS = 5000;
-const NOMES_DAS_RESTRICOES = ["appointment_patient_professional_no_overlap", "23P01"];
+const NOMES_DAS_RESTRICOES = ["appointment_patient_no_overlap", "23P01"];
+/** Chave fixa da trava da agenda inteira (pg_advisory_xact_lock). */
+const CHAVE_DA_AGENDA = 4_242_001;
 
 /** O banco recusou por causa da restrição de exclusão (dois salvamentos ao mesmo tempo). */
 function ehViolacaoDeConflito(erro: unknown): boolean {
@@ -59,84 +50,46 @@ function ehViolacaoDeConflito(erro: unknown): boolean {
   return NOMES_DAS_RESTRICOES.some((nome) => texto.includes(nome));
 }
 
+/**
+ * Enfileira as gravações na agenda até o fim da transação. O volume da clínica é pequeno, então
+ * uma trava só para a agenda inteira basta: sem ela, uma consulta marcada enquanto a recepção
+ * suspende o atendimento poderia nascer dentro do intervalo suspenso.
+ */
+export async function travarAgenda(tx: Tx): Promise<void> {
+  // O ::text existe porque o Prisma não sabe ler o retorno void da função.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CHAVE_DA_AGENDA}::bigint)::text`;
+}
+
 const sobrepoe = (a: Intervalo, b: Intervalo): boolean => a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 
-type Ocupacao = Intervalo & { patientId: string };
-
-/** Maior número de consultas acontecendo ao mesmo tempo dentro do intervalo. */
-function lotacaoMaxima(intervalo: Intervalo, choques: Ocupacao[]): number {
-  // A lotação só sobe quando uma consulta começa: basta olhar esses instantes.
-  const inicios = choques.map((c) => c.startsAt).filter((inicio) => inicio > intervalo.startsAt);
-  return Math.max(
-    ...[intervalo.startsAt, ...inicios].map(
-      (instante) => choques.filter((c) => c.startsAt <= instante && instante < c.endsAt).length,
-    ),
-  );
-}
-
-function conflitoDoIntervalo(
-  intervalo: Intervalo,
-  ocupadas: Ocupacao[],
-  regra: { patientId: string; limite: number },
-): Conflito | null {
-  const choques = ocupadas.filter((ocupada) => sobrepoe(intervalo, ocupada));
-  if (choques.some((c) => c.patientId === regra.patientId)) {
-    return { tipo: "paciente", startsAt: intervalo.startsAt };
-  }
-  if (lotacaoMaxima(intervalo, choques) >= regra.limite) {
-    return { tipo: "lotado", startsAt: intervalo.startsAt };
-  }
-  return null;
-}
-
-/**
- * Enfileira as gravações na agenda de um profissional até o fim da transação.
- * Sem isso, dois admins salvando juntos contariam a mesma lotação e passariam do limite.
- */
-async function travarAgendaDoProfissional(tx: Tx, professionalId: string): Promise<void> {
-  // O ::text existe porque o Prisma não sabe ler o retorno void da função.
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${professionalId}))::text`;
-}
-
-async function limitePorHorario(tx: Tx): Promise<number> {
-  const clinica = await tx.clinicSettings.findUnique({
-    where: { id: "clinica" },
-    select: { maxPatientsPerSlot: true },
-  });
-  return clinica?.maxPatientsPerSlot ?? LIMITE_PADRAO_POR_HORARIO;
-}
-
-/** Horários em que o profissional já está lotado ou em que o paciente já está marcado com ele. */
+/** Horários em que o paciente já tem consulta. */
 async function buscarConflitos(
   tx: Tx,
-  quem: Participantes,
+  patientId: string,
   intervalos: Intervalo[],
   ignorarId?: string,
 ): Promise<Conflito[]> {
   if (intervalos.length === 0) return [];
 
-  const [limite, ocupadas] = await Promise.all([
-    limitePorHorario(tx),
-    tx.appointment.findMany({
-      where: {
-        id: ignorarId ? { not: ignorarId } : undefined,
-        professionalId: quem.professionalId,
-        status: { not: "CANCELADA" },
-        OR: intervalos.map((i) => ({ startsAt: { lt: i.endsAt }, endsAt: { gt: i.startsAt } })),
-      },
-      select: { startsAt: true, endsAt: true, patientId: true },
-      take: LIMITE_DE_OCUPADAS,
-    }),
-  ]);
+  const ocupadas = await tx.appointment.findMany({
+    where: {
+      id: ignorarId ? { not: ignorarId } : undefined,
+      patientId,
+      status: { not: "CANCELADA" },
+      OR: intervalos.map((i) => ({ startsAt: { lt: i.endsAt }, endsAt: { gt: i.startsAt } })),
+    },
+    select: { startsAt: true, endsAt: true },
+    take: LIMITE_DA_AGENDA,
+  });
 
   return intervalos
-    .map((intervalo) => conflitoDoIntervalo(intervalo, ocupadas, { patientId: quem.patientId, limite }))
-    .filter((conflito): conflito is Conflito => conflito !== null);
+    .filter((intervalo) => ocupadas.some((ocupada) => sobrepoe(intervalo, ocupada)))
+    .map((intervalo) => ({ tipo: "paciente", startsAt: intervalo.startsAt }));
 }
 
 /** Roda a gravação e transforma a recusa do banco por conflito em um erro de negócio. */
 async function comBloqueioDeConflito<T>(
-  quem: Participantes,
+  patientId: string,
   intervalos: Intervalo[],
   gravar: () => Promise<Result<T, ErroAgenda>>,
 ): Promise<Result<T, ErroAgenda>> {
@@ -145,7 +98,7 @@ async function comBloqueioDeConflito<T>(
   } catch (erro) {
     if (!ehViolacaoDeConflito(erro)) throw erro;
 
-    const conflitos = await buscarConflitos(db, quem, intervalos);
+    const conflitos = await buscarConflitos(db, patientId, intervalos);
     const semDetalhe: Conflito[] = [{ tipo: "paciente", startsAt: intervalos[0].startsAt }];
     return err({ tipo: "conflito", conflitos: conflitos.length > 0 ? conflitos : semDetalhe });
   }
@@ -161,20 +114,8 @@ async function duracaoPadrao(): Promise<number> {
   return clinica?.defaultDurationMinutes ?? DURACAO_PADRAO_MIN;
 }
 
-async function participantesValidos(quem: Participantes): Promise<boolean> {
-  const [paciente, profissional, sala] = await Promise.all([
-    db.patient.count({ where: { id: quem.patientId, active: true, anonymizedAt: null } }),
-    db.user.count({ where: { id: quem.professionalId, active: true, role: "PROFISSIONAL" } }),
-    quem.roomId ? db.room.count({ where: { id: quem.roomId, active: true } }) : Promise.resolve(1),
-  ]);
-  return paciente === 1 && profissional === 1 && sala === 1;
-}
-
-/** Consulta que o ator pode ver: o profissional só enxerga as próprias. */
-function buscarConsultaDoAtor(actor: Ator, id: string): Promise<Appointment | null> {
-  return db.appointment.findFirst({
-    where: { id, professionalId: actor.role === "PROFISSIONAL" ? actor.userId : undefined },
-  });
+async function pacienteAtivo(patientId: string): Promise<boolean> {
+  return (await db.patient.count({ where: { id: patientId, active: true, anonymizedAt: null } })) === 1;
 }
 
 const estaAtiva = (consulta: Appointment): boolean => STATUS_ATIVOS.includes(consulta.status);
@@ -187,21 +128,19 @@ export async function criarConsulta(
   agora: Date = new Date(),
 ): Promise<Result<Appointment, ErroAgenda>> {
   if (actor.role !== "ADMIN") return PROIBIDO;
-  if (!(await participantesValidos(input))) return err({ tipo: "dados_invalidos" });
+  if (!(await pacienteAtivo(input.patientId))) return err({ tipo: "dados_invalidos" });
 
   const intervalo = { startsAt: input.startsAt, endsAt: somarMinutos(input.startsAt, await duracaoPadrao()) };
 
-  return comBloqueioDeConflito(input, [intervalo], () =>
+  return comBloqueioDeConflito(input.patientId, [intervalo], () =>
     db.$transaction(async (tx) => {
-      await travarAgendaDoProfissional(tx, input.professionalId);
-      const conflitos = await buscarConflitos(tx, input, [intervalo]);
+      await travarAgenda(tx);
+      const conflitos = await buscarConflitos(tx, input.patientId, [intervalo]);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
       const consulta = await tx.appointment.create({
         data: {
           patientId: input.patientId,
-          professionalId: input.professionalId,
-          roomId: input.roomId,
           ...intervalo,
           scheduledAt: agora,
           createdById: actor.userId,
@@ -228,22 +167,22 @@ export async function criarConsulta(
   );
 }
 
-/** Cria todas as consultas de uma série, ou nenhuma se alguma data conflitar ou estiver lotada. */
+/** Cria todas as consultas de uma série, ou nenhuma se alguma data conflitar. */
 export async function criarSerie(
   actor: Ator,
   input: NovaSerie,
   agora: Date = new Date(),
 ): Promise<Result<{ seriesId: string; total: number }, ErroAgenda>> {
   if (actor.role !== "ADMIN") return PROIBIDO;
-  if (!(await participantesValidos(input))) return err({ tipo: "dados_invalidos" });
+  if (!(await pacienteAtivo(input.patientId))) return err({ tipo: "dados_invalidos" });
 
   const intervalos = expandirRecorrencia({ ...input, duracaoMin: await duracaoPadrao() });
   if (intervalos.length === 0) return err({ tipo: "dados_invalidos" });
 
-  return comBloqueioDeConflito(input, intervalos, () =>
+  return comBloqueioDeConflito(input.patientId, intervalos, () =>
     db.$transaction(async (tx) => {
-      await travarAgendaDoProfissional(tx, input.professionalId);
-      const conflitos = await buscarConflitos(tx, input, intervalos);
+      await travarAgenda(tx);
+      const conflitos = await buscarConflitos(tx, input.patientId, intervalos);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
       const serie = await tx.appointmentSeries.create({
@@ -257,8 +196,6 @@ export async function criarSerie(
       await tx.appointment.createMany({
         data: intervalos.map((intervalo) => ({
           patientId: input.patientId,
-          professionalId: input.professionalId,
-          roomId: input.roomId,
           ...intervalo,
           scheduledAt: agora,
           seriesId: serie.id,
@@ -318,12 +255,11 @@ export async function remarcarConsulta(
 
   const duracaoMs = atual.endsAt.getTime() - atual.startsAt.getTime();
   const intervalo = { startsAt: novoInicio, endsAt: new Date(novoInicio.getTime() + duracaoMs) };
-  const quem = { ...atual, roomId: atual.roomId ?? undefined };
 
-  return comBloqueioDeConflito(quem, [intervalo], () =>
+  return comBloqueioDeConflito(atual.patientId, [intervalo], () =>
     db.$transaction(async (tx) => {
-      await travarAgendaDoProfissional(tx, quem.professionalId);
-      const conflitos = await buscarConflitos(tx, quem, [intervalo], id);
+      await travarAgenda(tx);
+      const conflitos = await buscarConflitos(tx, atual.patientId, [intervalo], id);
       if (conflitos.length > 0) return err({ tipo: "conflito", conflitos });
 
       const consulta = await tx.appointment.update({
@@ -421,9 +357,10 @@ export async function marcarStatus(
   status: StatusMarcavel,
   agora: Date = new Date(),
 ): Promise<Result<Appointment, ErroAgenda>> {
-  const atual = await buscarConsultaDoAtor(actor, id);
+  if (actor.role !== "ADMIN") return PROIBIDO;
+  const atual = await db.appointment.findUnique({ where: { id } });
   if (!atual) return NAO_ENCONTRADA;
-  if (!podeTransicionar(atual.status, status, { role: actor.role, agora, startsAt: atual.startsAt })) {
+  if (!podeTransicionar(atual.status, status, { agora, startsAt: atual.startsAt })) {
     return TRANSICAO_INVALIDA;
   }
 
@@ -442,14 +379,11 @@ export async function marcarStatus(
 
 // ---------- Paciente ----------
 
-const INCLUIR_PROFISSIONAL = { professional: { select: { displayName: true } } } as const;
-
 /** Primeira consulta ativa que ainda não terminou. */
 export function proximaConsulta(patientId: string, agora: Date = new Date()) {
   return db.appointment.findFirst({
     where: { patientId, status: { in: STATUS_ATIVOS }, endsAt: { gt: agora } },
     orderBy: { startsAt: "asc" },
-    include: INCLUIR_PROFISSIONAL,
   });
 }
 
@@ -457,7 +391,6 @@ export function consultasFuturas(patientId: string, agora: Date = new Date()) {
   return db.appointment.findMany({
     where: { patientId, status: { in: STATUS_ATIVOS }, endsAt: { gt: agora } },
     orderBy: { startsAt: "asc" },
-    include: INCLUIR_PROFISSIONAL,
     take: LIMITE_DO_PACIENTE,
   });
 }
@@ -467,7 +400,6 @@ export function historico(patientId: string, agora: Date = new Date()) {
   return db.appointment.findMany({
     where: { patientId, OR: [{ endsAt: { lte: agora } }, { status: "CANCELADA" }] },
     orderBy: { startsAt: "desc" },
-    include: INCLUIR_PROFISSIONAL,
     take: LIMITE_DO_PACIENTE,
   });
 }
@@ -499,21 +431,14 @@ export async function responderPresenca(
 
 // ---------- Agenda da equipe ----------
 
-export type FiltroDaAgenda = { inicio: Date; fim: Date; professionalId?: string };
+export type FiltroDaAgenda = { inicio: Date; fim: Date };
 
-const INCLUIR_NA_AGENDA = {
-  patient: { select: { id: true, name: true } },
-  professional: { select: { id: true, name: true } },
-  room: { select: { name: true } },
-} as const;
+const INCLUIR_NA_AGENDA = { patient: { select: { id: true, name: true } } } as const;
 
 export function agendaEntre(filtro: FiltroDaAgenda) {
   return db.appointment.findMany({
-    where: {
-      startsAt: { gte: filtro.inicio, lt: filtro.fim },
-      professionalId: filtro.professionalId,
-    },
-    orderBy: [{ startsAt: "asc" }, { professionalId: "asc" }],
+    where: { startsAt: { gte: filtro.inicio, lt: filtro.fim } },
+    orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
     include: INCLUIR_NA_AGENDA,
     take: LIMITE_DA_AGENDA,
   });
@@ -521,9 +446,6 @@ export function agendaEntre(filtro: FiltroDaAgenda) {
 
 export type ConsultaDaAgenda = Awaited<ReturnType<typeof agendaEntre>>[number];
 
-export function consultaComDetalhes(actor: Ator, id: string) {
-  return db.appointment.findFirst({
-    where: { id, professionalId: actor.role === "PROFISSIONAL" ? actor.userId : undefined },
-    include: INCLUIR_NA_AGENDA,
-  });
+export function consultaComDetalhes(id: string) {
+  return db.appointment.findUnique({ where: { id }, include: INCLUIR_NA_AGENDA });
 }

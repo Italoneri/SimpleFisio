@@ -7,7 +7,7 @@ import { formatDataPorExtenso } from "@/lib/datas";
 
 export const metadata: Metadata = { title: "Histórico" };
 
-/** RF03: lista de consultas passadas. Não é prontuário: só data, horário, profissional e situação. */
+/** RF03: lista de consultas passadas. Não é prontuário: só data, horário e situação. */
 export default async function PaginaHistorico() {
   const session = await requirePatient();
   const consultas = await historico(session.patientId);
@@ -24,7 +24,6 @@ export default async function PaginaHistorico() {
           {consultas.map((consulta) => (
             <li key={consulta.id} className="rounded-2xl border-2 border-borda bg-superficie p-4">
               <p className="text-xl leading-snug font-bold">{formatDataPorExtenso(consulta.startsAt)}</p>
-              <p className="text-lg">com {consulta.professional.displayName}</p>
               <p className="mt-1 text-lg">
                 Situação: <strong>{statusNoHistorico(consulta.status)}</strong>
               </p>

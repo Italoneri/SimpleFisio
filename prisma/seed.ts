@@ -20,12 +20,6 @@ const DURACAO_MIN = 50;
 const SABADO = 6;
 const DOMINGO = 0;
 
-const PROFISSIONAIS = [
-  { name: "Ana Souza", displayName: "a fisioterapeuta Ana", email: "ana@clinica.local" },
-  { name: "Bruno Lima", displayName: "o fisioterapeuta Bruno", email: "bruno@clinica.local" },
-  { name: "Carla Dias", displayName: "a estagiária Carla", email: "carla@clinica.local" },
-];
-
 // Maria e José são um casal que usa o mesmo celular (mostra a tela "Quem é você?").
 const PACIENTES = [
   { name: "Maria das Dores Silva", phone: "+5562900000001" },
@@ -59,6 +53,7 @@ async function garantirConfiguracoes(): Promise<void> {
       officialWhatsapp: "+5562900000099",
       whatsappGreeting: "Olá! Sou paciente da fisioterapia e gostaria de falar com a recepção.",
       patientSessionDays: 180,
+      receptionDirections: "Bloco B, térreo, ao lado da entrada principal.",
     },
   });
 }
@@ -69,7 +64,6 @@ async function garantirAdmin(passwordHash: string): Promise<{ id: string }> {
     update: {},
     create: {
       name: "Recepção",
-      displayName: "a recepção",
       email: envSeed.SEED_ADMIN_EMAIL,
       passwordHash,
       role: "ADMIN",
@@ -78,62 +72,30 @@ async function garantirAdmin(passwordHash: string): Promise<{ id: string }> {
   });
 }
 
-type Slot = {
-  patientId: string;
-  professionalId: string;
-  roomId: string;
-  startsAt: Date;
-  status: AppointmentStatus;
-};
+type Slot = { patientId: string; startsAt: Date; status: AppointmentStatus };
 
-function montarSlots(
-  pacientes: { id: string }[],
-  profissionais: { id: string }[],
-  salas: { id: string }[],
-): Slot[] {
+/** Cada paciente num horário próprio: o mesmo paciente nunca fica em dois horários que se sobrepõem. */
+function montarSlots(pacientes: { id: string }[]): Slot[] {
   const hoje = diaLocal(new Date());
-  const ocupados = new Set<string>();
-  const slots: Slot[] = [];
 
-  pacientes.forEach((paciente, indice) => {
-    const profissional = profissionais[indice % profissionais.length];
-    const sala = salas[indice % salas.length];
+  return pacientes.flatMap((paciente, indice) => {
     const hora = `${String(8 + indice).padStart(2, "0")}:00`;
-
-    const adicionar = (deslocamento: number, status: AppointmentStatus): void => {
-      const startsAt = deLocalParaUtc(diaUtil(somarDias(hoje, deslocamento)), hora);
-      const chave = `${profissional.id}|${startsAt.toISOString()}`;
-      if (ocupados.has(chave)) return;
-      ocupados.add(chave);
-      slots.push({ patientId: paciente.id, professionalId: profissional.id, roomId: sala.id, startsAt, status });
-    };
-
-    DIAS_PASSADOS.forEach((dias, i) => adicionar(dias, STATUS_PASSADOS[(i + indice) % STATUS_PASSADOS.length]));
-    DIAS_FUTUROS.forEach((dias) => adicionar(dias, "AGENDADA"));
+    const em = (deslocamento: number, status: AppointmentStatus): Slot => ({
+      patientId: paciente.id,
+      startsAt: deLocalParaUtc(diaUtil(somarDias(hoje, deslocamento)), hora),
+      status,
+    });
+    return [
+      ...DIAS_PASSADOS.map((dias, i) => em(dias, STATUS_PASSADOS[(i + indice) % STATUS_PASSADOS.length])),
+      ...DIAS_FUTUROS.map((dias) => em(dias, "AGENDADA")),
+    ];
   });
-
-  return slots;
 }
 
-async function criarDadosDeDemonstracao(adminId: string, passwordHash: string): Promise<number> {
-  const profissionais = await Promise.all(
-    PROFISSIONAIS.map((p) =>
-      db.user.upsert({
-        where: { email: p.email },
-        update: {},
-        create: { ...p, passwordHash, role: "PROFISSIONAL" },
-        select: { id: true },
-      }),
-    ),
-  );
-  const salas = await Promise.all(
-    ["Sala 1", "Sala 2"].map((name) =>
-      db.room.upsert({ where: { name }, update: {}, create: { name }, select: { id: true } }),
-    ),
-  );
+async function criarDadosDeDemonstracao(adminId: string): Promise<number> {
   const pacientes = await db.patient.createManyAndReturn({ data: PACIENTES, select: { id: true } });
 
-  const slots = montarSlots(pacientes, profissionais, salas);
+  const slots = montarSlots(pacientes);
   await db.appointment.createMany({
     data: slots.map((slot) => ({
       ...slot,
@@ -158,9 +120,9 @@ async function main(): Promise<void> {
     return;
   }
 
-  const consultas = await criarDadosDeDemonstracao(admin.id, passwordHash);
-  console.log(`Seed concluído: ${PACIENTES.length} pacientes, ${PROFISSIONAIS.length} profissionais, ${consultas} consultas.`);
-  console.log(`Admin: ${envSeed.SEED_ADMIN_EMAIL} (senha em SEED_ADMIN_PASSWORD). Profissionais usam a mesma senha.`);
+  const consultas = await criarDadosDeDemonstracao(admin.id);
+  console.log(`Seed concluído: ${PACIENTES.length} pacientes e ${consultas} consultas.`);
+  console.log(`Admin: ${envSeed.SEED_ADMIN_EMAIL} (senha em SEED_ADMIN_PASSWORD).`);
 }
 
 main()

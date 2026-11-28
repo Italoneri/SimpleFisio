@@ -20,14 +20,13 @@ const AGORA = new Date("2026-11-20T15:00:00Z");
 const DIA_EM_MIN = 24 * 60;
 const IP = "203.0.113.7";
 
-async function criarUsuario(dados: { role?: "ADMIN" | "PROFISSIONAL"; active?: boolean } = {}) {
+async function criarUsuario(dados: { active?: boolean } = {}) {
   return db.user.create({
     data: {
       name: "Ana Souza",
-      displayName: "a fisioterapeuta Ana",
       email: "ana@teste.local",
       passwordHash: await hashPassword("senha-correta-123"),
-      role: dados.role ?? "PROFISSIONAL",
+      role: "ADMIN",
       active: dados.active ?? true,
     },
   });
@@ -175,7 +174,7 @@ describe("sessão", () => {
 
   describe("equipe", () => {
     it("resolve o token para o usuário e o perfil, por 8 horas", async () => {
-      const usuario = await criarUsuario({ role: "ADMIN" });
+      const usuario = await criarUsuario();
       const { token, cookieExpiresAt } = await createStaffSession(usuario.id, AGORA);
 
       expect(await resolveSession(token, AGORA)).toMatchObject({

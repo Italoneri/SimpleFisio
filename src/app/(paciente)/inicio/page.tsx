@@ -7,6 +7,7 @@ import { responderPresencaAction } from "@/features/agenda/actions";
 import { proximaConsulta } from "@/features/agenda/consultas";
 import { requirePatient } from "@/features/auth/http";
 import { pacientesDoTelefone } from "@/features/auth/otp";
+import { obterClinica } from "@/features/configuracoes/clinica";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
 import { formatDataPorExtenso, primeiroNome } from "@/lib/datas";
 
@@ -19,7 +20,8 @@ const MENSAGEM_DA_RESPOSTA = {
   NAO_VAI: "Você avisou que não vai poder ir. Para marcar outro dia, ligue para a clínica.",
 } as const;
 
-function CartaoDaConsulta({ consulta }: { consulta: Proxima }) {
+/** O aplicativo leva o paciente até a recepção: não diz com quem nem em qual sala. */
+function CartaoDaConsulta({ consulta, comoChegar }: { consulta: Proxima; comoChegar: string | null }) {
   return (
     <section
       aria-labelledby="proxima"
@@ -28,9 +30,9 @@ function CartaoDaConsulta({ consulta }: { consulta: Proxima }) {
       <h2 id="proxima" className="text-lg font-bold text-primaria-forte">
         Sua próxima consulta
       </h2>
-      <p className="mt-1 text-2xl leading-snug font-bold wrap-break-word">
-        {formatDataPorExtenso(consulta.startsAt)}, com {consulta.professional.displayName}
-      </p>
+      <p className="mt-1 text-2xl leading-snug font-bold wrap-break-word">{formatDataPorExtenso(consulta.startsAt)}</p>
+      <p className="mt-2 text-lg">Venha à recepção da Fisioterapia.</p>
+      {comoChegar ? <p className="text-lg">{comoChegar}</p> : null}
     </section>
   );
 }
@@ -73,10 +75,11 @@ async function RespostaDoPaciente({ consulta }: { consulta: Proxima }) {
 
 export default async function PaginaInicio() {
   const session = await requirePatient();
-  const [paciente, consulta, pessoasNoCelular] = await Promise.all([
+  const [paciente, consulta, pessoasNoCelular, clinica] = await Promise.all([
     buscarPaciente(session.patientId),
     proximaConsulta(session.patientId),
     pacientesDoTelefone(session.verifiedPhone),
+    obterClinica(),
   ]);
 
   return (
@@ -85,7 +88,7 @@ export default async function PaginaInicio() {
 
       {consulta ? (
         <>
-          <CartaoDaConsulta consulta={consulta} />
+          <CartaoDaConsulta consulta={consulta} comoChegar={clinica.receptionDirections} />
           {consulta.patientResponse ? (
             <p
               role="status"

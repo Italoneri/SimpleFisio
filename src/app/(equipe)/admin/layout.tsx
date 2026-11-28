@@ -7,7 +7,7 @@ export default async function LayoutAdmin({ children }: LayoutProps<"/admin">) {
   const usuario = await buscarUsuario(session.userId);
 
   return (
-    <CascaEquipe perfil="ADMIN" nome={usuario?.name ?? ""}>
+    <CascaEquipe nome={usuario?.name ?? ""}>
       {children}
     </CascaEquipe>
   );

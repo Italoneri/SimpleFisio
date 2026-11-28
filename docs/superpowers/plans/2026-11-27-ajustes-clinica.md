@@ -194,7 +194,7 @@ Telas (textos fixos do spec):
 - Recepção: bloco "Responsáveis (opcional)" no cadastro (até 3 linhas fixas de nome + `CampoTelefone`, vazias ignoradas — funciona sem JS) com o aviso "Cadastre o responsável só com a autorização do paciente ou do responsável legal."; celular do paciente opcional quando há responsável. Na ficha, lista de responsáveis com editar, remover, "Gerar novo código" e "Encerrar sessões deste responsável", e formulário "Adicionar responsável".
 - `/privacidade` e RNF01: "do paciente: nome e celular; do responsável (opcional): nome e celular".
 
-- [ ] **Passo 0:** dono do projeto revisou os textos acima (aprovado ou com ajustes copiados para esta seção).
+- [x] **Passo 0:** dono do projeto aprovou os textos acima em 2026-11-27, sem ajustes (primeiro nome na terceira pessoa).
 - [ ] **Passo 1: testes que falham:**
   - `responsaveis.int.test.ts`: limite de 3; `mesmo_numero_do_paciente`; `sem_contato` ao remover o último contato; `responsável de A e B, vendo A, removido de A: sessão passa para B e o código pendente continua`; `removido do único paciente: sessão apagada e código invalidado`; `removido de A deixa de receber push de A` (inscrição `{A, viaPhone}` some, `{B, viaPhone}` fica); `encerrar sessões do responsável derruba todas as sessões e inscrições do número`.
   - `otp.int.test.ts`: `verifyOtp` pelo número do responsável devolve o paciente com `acompanha: true`; `take` de 50 (55 pacientes → 50).
@@ -299,3 +299,9 @@ Telas (textos fixos do spec):
 ## Conferência da migration da etapa 3
 
 _(preencher no Passo 4 da Tarefa 3)_
+
+Feita em 2026-11-27, num banco separado (`simplefisio_migcheck`, apagado depois):
+
+1. `prisma migrate deploy` até `20261127130000_sessao_180_dias` e o seed antigo com `SEED_DEMO=true` (8 pacientes, 3 profissionais, 56 consultas).
+2. Inseridas à mão: uma consulta `AGENDADA` do mesmo paciente, com outro profissional, 10 minutos depois da primeira consulta ativa (sobreposição) e uma consulta criada por um profissional. Total: 58 consultas, 50 ativas; usuários: 3 `PROFISSIONAL`, 1 `ADMIN`.
+3. `prisma migrate deploy` com `20261127140000_sem_profissionais_e_salas`: aplicou sem erro. Resultado: 56 consultas (48 ativas), as duas inseridas foram apagadas; só 1 usuário `ADMIN`; `enum_range(Role) = {ADMIN}`; restrições `appointment_range_valid` e `appointment_patient_no_overlap`.

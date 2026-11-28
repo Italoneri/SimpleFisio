@@ -17,29 +17,9 @@ async function main(): Promise<void> {
   await resetDb();
   await criarConfiguracoes();
   const passwordHash = await hashPassword(SENHA_EQUIPE);
-  const equipe = { passwordHash };
   const admin = await db.user.create({
-    data: { ...equipe, name: "Recepção", displayName: "a recepção", email: "admin@teste.local", role: "ADMIN" },
+    data: { passwordHash, name: "Recepção", email: "admin@teste.local", role: "ADMIN" },
   });
-  const profissional = await db.user.create({
-    data: {
-      ...equipe,
-      name: "Ana Souza",
-      displayName: "a fisioterapeuta Ana",
-      email: "ana@teste.local",
-      role: "PROFISSIONAL",
-    },
-  });
-  const outroProfissional = await db.user.create({
-    data: {
-      ...equipe,
-      name: "Bruno Lima",
-      displayName: "o fisioterapeuta Bruno",
-      email: "bruno@teste.local",
-      role: "PROFISSIONAL",
-    },
-  });
-  const sala = await db.room.create({ data: { name: "Sala 1" } });
   const [maria, jose, antonia] = await db.patient.createManyAndReturn({
     data: [
       { name: "Maria das Dores Silva", phone: TELEFONE_CASAL },
@@ -49,16 +29,13 @@ async function main(): Promise<void> {
   });
 
   const proximaDaAntonia = process.argv.includes("--consultas")
-    ? await criarConsultas({ adminId: admin.id, profissionalId: profissional.id, antoniaId: antonia.id, mariaId: maria.id })
+    ? await criarConsultas({ adminId: admin.id, antoniaId: antonia.id, mariaId: maria.id })
     : null;
 
   console.log(
     JSON.stringify({
       proximaDaAntonia,
       adminId: admin.id,
-      profissionalId: profissional.id,
-      outroProfissionalId: outroProfissional.id,
-      salaId: sala.id,
       mariaId: maria.id,
       joseId: jose.id,
       antoniaId: antonia.id,
@@ -67,7 +44,7 @@ async function main(): Promise<void> {
   await db.$disconnect();
 }
 
-type Ids = { adminId: string; profissionalId: string; antoniaId: string; mariaId: string };
+type Ids = { adminId: string; antoniaId: string; mariaId: string };
 
 /** Consultas da Antônia (uma futura e três passadas) e uma futura da Maria. Devolve o início da próxima da Antônia. */
 async function criarConsultas(ids: Ids): Promise<string> {
@@ -75,7 +52,7 @@ async function criarConsultas(ids: Ids): Promise<string> {
   const { deLocalParaUtc, diaLocal, somarDias, somarMinutos } = await import("../src/lib/datas");
 
   const hoje = diaLocal(new Date());
-  const base = { professionalId: ids.profissionalId, createdById: ids.adminId };
+  const base = { createdById: ids.adminId };
   const em = (dias: number, hora: string) => {
     const startsAt = deLocalParaUtc(somarDias(hoje, dias), hora);
     return { startsAt, endsAt: somarMinutos(startsAt, 50) };

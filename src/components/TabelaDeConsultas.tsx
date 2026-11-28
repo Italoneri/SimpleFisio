@@ -6,8 +6,6 @@ import { podeTransicionar } from "@/features/agenda/status";
 import { formatHora } from "@/lib/datas";
 import { classesBotaoPequeno } from "./Botao";
 
-type Perfil = "ADMIN" | "PROFISSIONAL";
-
 const ACOES_DE_STATUS: { status: StatusMarcavel; rotulo: string }[] = [
   { status: "CONFIRMADA", rotulo: "Confirmar" },
   { status: "REALIZADA", rotulo: "Realizada" },
@@ -16,9 +14,9 @@ const ACOES_DE_STATUS: { status: StatusMarcavel; rotulo: string }[] = [
 
 const CELULA = "border-b border-borda px-3 py-2 text-left align-middle";
 
-function Acoes({ consulta, perfil, agora }: { consulta: ConsultaDaAgenda; perfil: Perfil; agora: Date }) {
+function Acoes({ consulta, agora }: { consulta: ConsultaDaAgenda; agora: Date }) {
   const permitidas = ACOES_DE_STATUS.filter((acao) =>
-    podeTransicionar(consulta.status, acao.status, { role: perfil, agora, startsAt: consulta.startsAt }),
+    podeTransicionar(consulta.status, acao.status, { agora, startsAt: consulta.startsAt }),
   );
   const paciente = consulta.patient.name ?? "paciente removido";
 
@@ -34,34 +32,31 @@ function Acoes({ consulta, perfil, agora }: { consulta: ConsultaDaAgenda; perfil
           </button>
         </form>
       ))}
-      {perfil === "ADMIN" ? (
-        <Link href={`/admin/agenda/${consulta.id}`} className={classesBotaoPequeno("primario")}>
-          Abrir
-          <span className="sr-only">: consulta de {paciente}</span>
-        </Link>
-      ) : null}
+      <Link href={`/admin/agenda/${consulta.id}`} className={classesBotaoPequeno("primario")}>
+        Abrir
+        <span className="sr-only">: consulta de {paciente}</span>
+      </Link>
     </div>
   );
 }
 
 type TabelaDeConsultasProps = {
   consultas: ConsultaDaAgenda[];
-  perfil: Perfil;
   legenda: string;
   agora: Date;
 };
 
 /** Lista de consultas de um dia, para o painel da equipe. */
-export function TabelaDeConsultas({ consultas, perfil, legenda, agora }: TabelaDeConsultasProps) {
+export function TabelaDeConsultas({ consultas, legenda, agora }: TabelaDeConsultasProps) {
   if (consultas.length === 0) return <p>Nenhuma consulta neste dia.</p>;
 
   return (
     <div className="relative overflow-x-auto">
-      <table className="tabela-empilhada w-full border-collapse sm:min-w-[44rem]">
+      <table className="tabela-empilhada w-full border-collapse sm:min-w-[36rem]">
         <caption className="sr-only">{legenda}</caption>
         <thead>
           <tr>
-            {["Horário", "Paciente", "Profissional", "Sala", "Situação", "Resposta do paciente", "Ações"].map(
+            {["Horário", "Paciente", "Situação", "Resposta do paciente", "Ações"].map(
               (titulo) => (
                 <th key={titulo} scope="col" className={`${CELULA} border-b-2 font-bold`}>
                   {titulo}
@@ -79,14 +74,12 @@ export function TabelaDeConsultas({ consultas, perfil, legenda, agora }: TabelaD
                   {formatHora(consulta.startsAt)}
                 </th>
                 <td data-rotulo="Paciente" className={CELULA}>{consulta.patient.name ?? "Paciente removido"}</td>
-                <td data-rotulo="Profissional" className={CELULA}>{consulta.professional.name}</td>
-                <td data-rotulo="Sala" className={CELULA}>{consulta.room?.name ?? "—"}</td>
                 <td data-rotulo="Situação" className={CELULA}>{ROTULO_DO_STATUS[consulta.status]}</td>
                 <td data-rotulo="Resposta do paciente" className={`${CELULA} ${naoVai ? "font-bold text-perigo" : ""}`}>
                   {consulta.patientResponse ? ROTULO_DA_RESPOSTA[consulta.patientResponse] : "Sem resposta"}
                 </td>
                 <td className={CELULA}>
-                  <Acoes consulta={consulta} perfil={perfil} agora={agora} />
+                  <Acoes consulta={consulta} agora={agora} />
                 </td>
               </tr>
             );

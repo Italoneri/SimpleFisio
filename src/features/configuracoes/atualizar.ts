@@ -14,8 +14,8 @@ export type DadosDaClinica = {
   reminderOffsetsMinutes: number[];
   patientSessionDays: number;
   defaultDurationMinutes: number;
-  /** Quantos pacientes cada profissional atende ao mesmo tempo. */
-  maxPatientsPerSlot: number;
+  /** "Como chegar à recepção" (bloco, andar), mostrado no Início do paciente. */
+  receptionDirections: string | null;
 };
 
 export async function atualizarClinica(
@@ -35,7 +35,6 @@ export async function atualizarClinica(
         antecedencias: dados.reminderOffsetsMinutes.join(","),
         diasDeSessao: dados.patientSessionDays,
         duracao: dados.defaultDurationMinutes,
-        pacientesPorHorario: dados.maxPatientsPerSlot,
       },
     });
   });

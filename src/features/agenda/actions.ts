@@ -22,12 +22,9 @@ import {
 const id = z.string().min(1).max(40);
 const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha o dia da consulta.");
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Escolha o horário da consulta.");
-const opcional = (valor: string): string | undefined => (valor === "" ? undefined : valor);
-
 const MAX_CONFLITOS_NA_TELA = 6;
 const QUEM_ESTA_OCUPADO: Record<Conflito["tipo"], string> = {
-  lotado: "o profissional já está com o horário cheio",
-  paciente: "o paciente já está marcado neste horário com o profissional",
+  paciente: "o paciente já está marcado neste horário",
 };
 
 function descreverConflitos(conflitos: Conflito[]): string {
@@ -41,7 +38,7 @@ function descreverConflitos(conflitos: Conflito[]): string {
 
 const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito">, string> = {
   proibido: "Você não tem permissão para fazer isso.",
-  dados_invalidos: "Paciente, profissional ou sala não estão mais disponíveis. Atualize a página.",
+  dados_invalidos: "O paciente não está mais disponível. Atualize a página.",
   nao_encontrada: "Consulta não encontrada. Atualize a página.",
   transicao_invalida: "Esta consulta não pode mais ser alterada desse jeito.",
 };
@@ -52,8 +49,6 @@ function mensagemDoErro(erro: ErroAgenda): string {
 
 const esquemaAgendar = z.object({
   patientId: id,
-  professionalId: id,
-  roomId: id.optional(),
   dia,
   hora,
   diasDaSemana: z.array(z.coerce.number().int().min(0).max(6)).max(7),
@@ -65,8 +60,6 @@ export async function agendarAction(_anterior: EstadoFormulario, formData: FormD
   const session = await requireStaff(["ADMIN"]);
   const dados = esquemaAgendar.safeParse({
     patientId: texto(formData, "patientId"),
-    professionalId: texto(formData, "professionalId"),
-    roomId: opcional(texto(formData, "roomId")),
     dia: texto(formData, "dia"),
     hora: texto(formData, "hora"),
     diasDaSemana: textos(formData, "diasDaSemana"),
@@ -122,15 +115,14 @@ export async function cancelarAction(_anterior: EstadoFormulario, formData: Form
 const esquemaStatus = z.object({ id, status: z.enum(["CONFIRMADA", "REALIZADA", "FALTOU"]) });
 
 export async function marcarStatusAction(formData: FormData): Promise<void> {
-  const session = await requireStaff(["ADMIN", "PROFISSIONAL"]);
+  const session = await requireStaff(["ADMIN"]);
   const dados = esquemaStatus.safeParse({ id: texto(formData, "id"), status: texto(formData, "status") });
   if (!dados.success) return;
 
-  // Recusas (consulta de outro profissional, horário ainda não chegou) já são tratadas pela regra
-  // de negócio; a tela só mostra os botões permitidos, então aqui basta atualizar a lista.
+  // Recusas (horário ainda não chegou) já são tratadas pela regra de negócio; a tela só mostra
+  // os botões permitidos, então aqui basta atualizar a lista.
   await marcarStatus(session, dados.data.id, dados.data.status);
   revalidatePath("/admin/agenda");
-  revalidatePath("/profissional/agenda");
 }
 
 const esquemaPresenca = z.object({ id, resposta: z.enum(["VAI", "NAO_VAI"]) });

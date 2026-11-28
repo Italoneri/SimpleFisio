@@ -17,13 +17,11 @@ test.beforeEach(async () => {
   cenario = await prepararBanco();
 });
 
-type NovaConsulta = { paciente: string; profissional: string; dia: string; hora: string; sala?: string };
+type NovaConsulta = { paciente: string; dia: string; hora: string };
 
 async function preencherConsulta(page: Page, consulta: NovaConsulta): Promise<void> {
   await page.goto(`/admin/agenda/nova?dia=${consulta.dia}`);
   await page.getByLabel("Paciente").selectOption({ label: consulta.paciente });
-  await page.getByLabel("Profissional").selectOption({ label: consulta.profissional });
-  if (consulta.sala) await page.getByLabel("Sala (opcional)").selectOption({ label: consulta.sala });
   await page.getByLabel("Dia (ou primeiro dia da repetição)").fill(consulta.dia);
   await page.getByLabel("Horário").fill(consulta.hora);
 }
@@ -122,31 +120,59 @@ test.describe("painel do admin", () => {
     await esperarSemViolacoesDeAcessibilidade(page);
   });
 
-  test("agenda dois pacientes no mesmo horário e sala do profissional", async ({ page }) => {
+  test("agenda dois pacientes no mesmo horário, sem limite", async ({ page }) => {
     const dia = diaDaqui(2);
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00", sala: "Sala 1" });
-    await agendar(page, { paciente: "José Silva", profissional: "Ana Souza", dia, hora: "14:00", sala: "Sala 1" });
+    await agendar(page, { paciente: "Antônia Pereira", dia, hora: "14:00" });
+    await agendar(page, { paciente: "José Silva", dia, hora: "14:00" });
 
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("14h");
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("Agendada");
     await expect(linhaDe(page, "José Silva")).toContainText("14h");
   });
 
-  test("avisa que o horário está cheio ao passar do limite das configurações", async ({ page }) => {
+  test("avisa quando o paciente já tem consulta no horário, sem gravar nada", async ({ page }) => {
     const dia = diaDaqui(2);
     await entrarComoEquipe(page, "admin@teste.local");
-    await page.goto("/admin/configuracoes");
-    await page.getByLabel("Pacientes por horário, para cada profissional").fill("1");
-    await page.getByRole("button", { name: "Salvar configurações" }).click();
-    await expect(page.getByRole("status")).toContainText("Configurações salvas");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00" });
+    await agendar(page, { paciente: "Antônia Pereira", dia, hora: "14:00" });
 
-    await preencherConsulta(page, { paciente: "José Silva", profissional: "Ana Souza", dia, hora: "14:20" });
+    await preencherConsulta(page, { paciente: "Antônia Pereira", dia, hora: "14:20" });
     await page.getByRole("button", { name: "Agendar" }).click();
 
     await expect(alertaDoFormulario(page)).toContainText("Conflito de horário, nada foi gravado");
-    await expect(alertaDoFormulario(page)).toContainText("o profissional já está com o horário cheio");
+    await expect(alertaDoFormulario(page)).toContainText("o paciente já está marcado neste horário");
+  });
+
+  test("nova consulta pede só paciente, dia e horário", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/agenda/nova");
+
+    await expect(page.getByLabel("Paciente")).toBeVisible();
+    await expect(page.getByLabel("Profissional")).toHaveCount(0);
+    await expect(page.getByLabel("Sala (opcional)")).toHaveCount(0);
+  });
+
+  test("marca a consulta como realizada depois do horário", async ({ page }) => {
+    const ontem = diaDaqui(-1);
+    await entrarComoEquipe(page, "admin@teste.local");
+    await agendar(page, { paciente: "Antônia Pereira", dia: ontem, hora: "09:00" });
+
+    await page.getByRole("button", { name: /Realizada.*Antônia Pereira/ }).click();
+
+    await expect(linhaDe(page, "Antônia Pereira")).toContainText("Realizada");
+  });
+
+  test("cria conta na equipe sem escolher perfil", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.getByRole("link", { name: "Equipe" }).click();
+    await page.getByLabel("Nome completo").fill("Carla Dias");
+    await page.getByLabel("E-mail").fill("carla@teste.local");
+    await page.getByLabel("Senha inicial").fill("senha-inicial-123");
+    await expect(page.getByLabel("Perfil")).toHaveCount(0);
+    await page.getByRole("button", { name: "Criar conta" }).click();
+
+    await expect(page.getByRole("status")).toContainText("Conta de Carla Dias criada");
+    await expect(linhaDe(page, "Carla Dias")).toContainText("Ativa");
   });
 
   test("troca o dia pela lista da semana, com (hoje) no dia atual", async ({ page }) => {
@@ -167,7 +193,7 @@ test.describe("painel do admin", () => {
   test("cria sessões recorrentes e mostra todas na visão de semana", async ({ page }) => {
     const dia = diaDaqui(1);
     await entrarComoEquipe(page, "admin@teste.local");
-    await preencherConsulta(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "10:00" });
+    await preencherConsulta(page, { paciente: "Antônia Pereira", dia, hora: "10:00" });
     for (const diaDaSemana of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]) {
       await page.getByLabel(diaDaSemana, { exact: true }).check();
     }
@@ -190,7 +216,7 @@ test.describe("painel do admin", () => {
     const dia = diaDaqui(2);
     const novoDia = diaDaqui(3);
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia, hora: "14:00" });
+    await agendar(page, { paciente: "Antônia Pereira", dia, hora: "14:00" });
 
     await page.getByRole("link", { name: /Abrir.*Antônia Pereira/ }).click();
     await page.getByLabel("Novo dia").fill(novoDia);
@@ -211,7 +237,7 @@ test.describe("painel do admin", () => {
 
   test("registra no log o aviso enviado ao paciente quando a consulta é marcada", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia: diaDaqui(2), hora: "14:00" });
+    await agendar(page, { paciente: "Antônia Pereira", dia: diaDaqui(2), hora: "14:00" });
 
     // O envio acontece logo depois da resposta; a tela é recarregada até o registro aparecer.
     await expect(async () => {
@@ -242,12 +268,7 @@ test.describe("painel do admin", () => {
 
   test("telas principais do admin passam no axe", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, {
-      paciente: "Antônia Pereira",
-      profissional: "Ana Souza",
-      dia: diaDaqui(2),
-      hora: "14:00",
-    });
+    await agendar(page, { paciente: "Antônia Pereira", dia: diaDaqui(2), hora: "14:00" });
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarSemRolagemLateral(page);
     await esperarTabelasSemRolagem(page);
@@ -256,8 +277,7 @@ test.describe("painel do admin", () => {
       "/admin/agenda/nova",
       "/admin/pacientes",
       `/admin/pacientes/${cenario.antoniaId}`,
-      "/admin/profissionais",
-      "/admin/salas",
+      "/admin/equipe",
       "/admin/lembretes",
       "/admin/auditoria",
       "/admin/configuracoes",
@@ -271,44 +291,15 @@ test.describe("painel do admin", () => {
   });
 });
 
-test.describe("profissional", () => {
-  test("vê só a própria agenda e marca a consulta como realizada", async ({ page }) => {
-    const ontem = diaDaqui(-1);
-    await entrarComoEquipe(page, "admin@teste.local");
-    await agendar(page, { paciente: "Antônia Pereira", profissional: "Ana Souza", dia: ontem, hora: "09:00" });
-    await agendar(page, { paciente: "José Silva", profissional: "Bruno Lima", dia: ontem, hora: "09:00" });
-    await page.getByRole("button", { name: "Sair" }).click();
-
-    await entrarComoEquipe(page, "ana@teste.local");
-    await page.goto(`/profissional/agenda?dia=${ontem}`);
-
-    await expect(linhaDe(page, "Antônia Pereira")).toBeVisible();
-    await expect(linhaDe(page, "José Silva")).toHaveCount(0);
-
-    await page.getByRole("button", { name: /Realizada.*Antônia Pereira/ }).click();
-    await expect(linhaDe(page, "Antônia Pereira")).toContainText("Realizada");
-    await esperarSemViolacoesDeAcessibilidade(page);
-  });
-});
-
 test.describe("autorização entre perfis", () => {
   test("paciente não abre o painel da equipe", async ({ page }) => {
     await entrarComoPaciente(page, "62 90000-0002");
 
-    for (const rota of ["/admin/agenda", "/admin/pacientes", "/profissional/agenda"]) {
+    for (const rota of ["/admin/agenda", "/admin/pacientes", "/admin/equipe"]) {
       // Sem sessão de equipe, o pedido vai para a entrada da equipe, que devolve o paciente ao Início.
       await page.goto(rota);
       await expect(page).toHaveURL(/\/inicio$/);
       await expect(page.getByText("painel da equipe")).toHaveCount(0);
-    }
-  });
-
-  test("profissional não abre as telas do admin", async ({ page }) => {
-    await entrarComoEquipe(page, "ana@teste.local");
-
-    for (const rota of ["/admin/agenda", "/admin/pacientes", "/admin/configuracoes", "/admin/agenda/nova"]) {
-      await page.goto(rota);
-      await expect(page).toHaveURL(/\/profissional\/agenda/);
     }
   });
 

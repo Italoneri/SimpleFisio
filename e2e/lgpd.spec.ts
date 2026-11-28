@@ -96,17 +96,4 @@ test.describe("LGPD no painel do admin", () => {
     await expect(page.getByRole("table")).not.toContainText("90000");
     await esperarTelaAcessivel(page);
   });
-
-  test("profissional não abre a auditoria nem as ferramentas de LGPD", async ({ page }) => {
-    await entrarComoEquipe(page, "ana@teste.local");
-
-    for (const rota of [
-      "/admin/auditoria",
-      `/admin/pacientes/${cenario.antoniaId}/privacidade/excluir`,
-      `/admin/pacientes/${cenario.antoniaId}/exportar`,
-    ]) {
-      await page.goto(rota);
-      await expect(page).toHaveURL(/\/profissional\/agenda/);
-    }
-  });
 });

@@ -6,9 +6,7 @@ import { agendarAction } from "@/features/agenda/actions";
 import { lerDia } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
 import { obterClinica } from "@/features/configuracoes/clinica";
-import { profissionaisAtivos } from "@/features/equipe/cadastro";
 import { pacientesParaAgendar } from "@/features/pacientes/cadastro";
-import { salasAtivas } from "@/features/salas/cadastro";
 
 export const metadata: Metadata = { title: "Nova consulta" };
 
@@ -24,12 +22,7 @@ const DIAS_DA_SEMANA = [
 export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/admin/agenda/nova">) {
   await requireStaff(["ADMIN"]);
   const dia = lerDia((await searchParams).dia);
-  const [pacientes, profissionais, salas, clinica] = await Promise.all([
-    pacientesParaAgendar(),
-    profissionaisAtivos(),
-    salasAtivas(),
-    obterClinica(),
-  ]);
+  const [pacientes, clinica] = await Promise.all([pacientesParaAgendar(), obterClinica()]);
 
   return (
     <div className="flex max-w-2xl flex-col gap-5">
@@ -47,24 +40,6 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
             </option>
           ))}
         </Selecao>
-        <Selecao name="professionalId" rotulo="Profissional" required defaultValue="">
-          <option value="" disabled>
-            Escolha o profissional
-          </option>
-          {profissionais.map((profissional) => (
-            <option key={profissional.id} value={profissional.id}>
-              {profissional.name}
-            </option>
-          ))}
-        </Selecao>
-        <Selecao name="roomId" rotulo="Sala (opcional)" defaultValue="">
-          <option value="">Sem sala definida</option>
-          {salas.map((sala) => (
-            <option key={sala.id} value={sala.id}>
-              {sala.name}
-            </option>
-          ))}
-        </Selecao>
         <Campo name="dia" rotulo="Dia (ou primeiro dia da repetição)" type="date" defaultValue={dia} required />
         <Campo name="hora" rotulo="Horário" type="time" required />
 
@@ -72,7 +47,7 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
           <legend className="px-2 text-lg font-bold">Repetir toda semana (opcional)</legend>
           <p>
             Para sessões recorrentes, marque os dias da semana e informe por quantas semanas. Se alguma data
-            já estiver cheia, nenhuma consulta é criada.
+            já tiver consulta deste paciente, nenhuma consulta é criada.
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {DIAS_DA_SEMANA.map((diaDaSemana) => (

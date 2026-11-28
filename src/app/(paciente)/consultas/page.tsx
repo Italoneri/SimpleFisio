@@ -22,7 +22,6 @@ export default async function PaginaConsultas() {
           {consultas.map((consulta) => (
             <li key={consulta.id} className="rounded-2xl border-2 border-borda bg-superficie p-4">
               <p className="text-2xl leading-snug font-bold">{formatDataPorExtenso(consulta.startsAt)}</p>
-              <p className="text-lg">com {consulta.professional.displayName}</p>
             </li>
           ))}
         </ul>

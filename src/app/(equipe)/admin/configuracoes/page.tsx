@@ -76,14 +76,11 @@ export default async function PaginaConfiguracoes() {
           required
         />
         <Campo
-          name="pacientesPorHorario"
-          rotulo="Pacientes por horário, para cada profissional"
-          ajuda="Quantas pessoas um profissional atende ao mesmo tempo. Acima disso, o sistema avisa que o horário está cheio."
-          type="number"
-          min={1}
-          max={50}
-          defaultValue={clinica.maxPatientsPerSlot}
-          required
+          name="comoChegar"
+          rotulo="Como chegar à recepção (opcional)"
+          ajuda="Aparece no Início do paciente, abaixo de “Venha à recepção da Fisioterapia”. Exemplo: Bloco B, térreo."
+          defaultValue={clinica.receptionDirections ?? ""}
+          maxLength={200}
         />
         <Campo
           name="diasDeSessao"

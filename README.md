@@ -3,8 +3,9 @@
 Agendamento e lembretes para a ala de Fisioterapia da clínica-escola. Feito para pacientes idosos: letra grande, uma ação por tela, nada de link em mensagem e o mínimo de dados guardados (só nome e celular).
 
 - **Paciente:** entra com o código de 6 números que a recepção entrega em mãos, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
-- **Profissional:** vê a própria agenda e marca consulta como realizada ou falta.
-- **Admin (recepção):** cadastra pacientes, equipe e salas; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
+- **Recepção (admin):** cadastra pacientes e as contas da equipe; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); marca presença e falta; entrega os códigos de entrada; acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
+
+A clínica-escola atende com estagiários, e a rotatividade é grande. Por isso o aplicativo não diz com quem nem em qual sala o paciente será atendido: o objetivo é levar o idoso até a recepção na hora certa.
 
 O desenho completo está em [`docs/superpowers/specs/2026-11-13-simplefisio-design.md`](docs/superpowers/specs/2026-11-13-simplefisio-design.md). A ligação entre cada requisito e o código está em [`docs/requisitos.md`](docs/requisitos.md).
 
@@ -23,7 +24,7 @@ pnpm dev                    # http://localhost:3000
 
 Para entrar:
 
-- **Equipe:** `http://localhost:3000/equipe/entrar`, com o e-mail e a senha de `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. Os profissionais do seed (`ana@clinica.local`, `bruno@clinica.local`, `carla@clinica.local`) usam a mesma senha.
+- **Equipe:** `http://localhost:3000/equipe/entrar`, com o e-mail e a senha de `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`. O seed cria só essa conta de recepção (e, com `SEED_DEMO="true"`, pacientes e consultas fictícios).
 - **Paciente:** gere o código em `/admin/pacientes` (aparece ao cadastrar o paciente ou em "Gerar novo código" na página dele; vale 24 horas e uma vez só). Depois abra `http://localhost:3000/entrar`, digite o celular, por exemplo `(62) 90000-0002`, e o código. O número `(62) 90000-0001` é de um casal e mostra a tela "Quem é você?".
 
 ### Entrada do paciente
@@ -58,7 +59,7 @@ Todas são validadas em `src/lib/env.ts`; o app não sobe se faltar alguma obrig
 | `NOTIFICATION_CHANNEL` | não (padrão `console`) | Canal dos lembretes: `console` (desenvolvimento) ou `webpush`. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | só com `webpush` | Chaves do Web Push. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | só no seed | Primeiro administrador. Senha com 10 caracteres ou mais. |
-| `SEED_DEMO` | não (padrão `false`) | `true` faz o seed criar também pacientes, profissionais e consultas fictícios. Nunca em produção: os profissionais fictícios usam a senha do admin. |
+| `SEED_DEMO` | não (padrão `false`) | `true` faz o seed criar também pacientes e consultas fictícios. Nunca em produção. |
 
 Gere cada segredo com `openssl rand -base64 48`. O arquivo `.env` nunca vai para o git.
 
@@ -100,7 +101,7 @@ O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimen
 
 1. Crie o banco (Neon ou Supabase) e copie a URL de conexão.
 2. Crie o projeto na Vercel a partir do repositório e preencha as variáveis de ambiente da tabela acima.
-3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Para criar o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos e `SEED_DEMO="false"`: assim ele cria só as configurações e o admin, sem pacientes nem profissionais fictícios.
+3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Para criar o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos e `SEED_DEMO="false"`: assim ele cria só as configurações e o admin, sem pacientes nem consultas fictícios.
 4. Configure o agendador (abaixo).
 
 ### VM própria (Oracle Cloud)
@@ -165,7 +166,7 @@ e2e/              testes de ponta a ponta
 - **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.
 - **Sessão do paciente: 180 dias sem abrir o aplicativo.** Cada uso renova o prazo (no máximo uma gravação a cada 24 horas, por isso "N dias sem abrir" vale, na prática, entre N−1 e N dias). O número fica em Configurações. Quem passa do prazo precisa de um novo código da recepção. O cookie é gravado uma vez, no login, com validade fixa de 400 dias; quem decide se a sessão vale é o banco. A equipe continua com 8 horas fixas. Teste a entrada num iPhone real seguindo o roteiro da recepção (veja "Entrada do paciente").
-- **Lotação por horário.** Cada profissional atende até N pacientes ao mesmo tempo (N em Configurações, padrão 4); a contagem roda sob uma trava por profissional, então duas gravações ao mesmo tempo não passam do limite. Uma restrição de exclusão no Postgres ainda impede o mesmo paciente duas vezes no mesmo horário do mesmo profissional.
+- **Sem profissionais, salas nem limite por horário.** A recepção sabe a lotação e opera tudo. O paciente vê o dia, a hora e "Venha à recepção da Fisioterapia", com a orientação de "Como chegar à recepção" das Configurações. Uma restrição de exclusão no Postgres impede o mesmo paciente em dois horários que se sobrepõem, e as gravações na agenda passam por uma trava única (`travarAgenda`).
 - **Lembrete nunca sai duas vezes.** Cada lembrete tem uma chave única; o job reserva a linha antes de enviar.
 - **Mensagem sem link.** Só primeiro nome, dia, horário e nome da clínica, sempre com o aviso de que a clínica nunca pede dinheiro, Pix ou senhas.
 - **"Não vou poder ir" não cancela.** Destaca a consulta no painel e a recepção decide.

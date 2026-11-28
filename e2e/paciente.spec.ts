@@ -31,13 +31,14 @@ async function esperarTelaAcessivel(page: Page): Promise<void> {
 }
 
 test.describe("início do paciente", () => {
-  test("mostra a próxima consulta por extenso, com o profissional", async ({ page }) => {
+  test("mostra a próxima consulta por extenso e manda ir à recepção", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
 
     await expect(page.getByRole("heading", { name: "Olá, Antônia" })).toBeVisible();
     const cartao = page.getByRole("region", { name: "Sua próxima consulta" });
     await expect(cartao).toContainText(proximaPorExtenso());
-    await expect(cartao).toContainText("com a fisioterapeuta Ana");
+    await expect(cartao).toContainText("Venha à recepção da Fisioterapia.");
+    await expect(cartao).not.toContainText("fisioterapeuta Ana");
     await expect(page.getByText("A clínica nunca pede dinheiro, Pix ou senhas por mensagem.")).toBeVisible();
     await esperarTelaAcessivel(page);
   });
@@ -123,11 +124,11 @@ test.describe("consultas e histórico", () => {
     await page.getByRole("link", { name: "Minhas consultas" }).click();
 
     await expect(page.getByRole("heading", { name: "Minhas consultas" })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "com a fisioterapeuta Ana" })).toHaveCount(2);
+    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
     await esperarTelaAcessivel(page);
   });
 
-  test("mostra no histórico data, profissional e situação, só do próprio paciente", async ({ page }) => {
+  test("mostra no histórico data e situação, só do próprio paciente", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
     await page.getByRole("link", { name: "Histórico" }).click();
 
@@ -136,7 +137,6 @@ test.describe("consultas e histórico", () => {
     await expect(itens.nth(0)).toContainText("Realizada");
     await expect(itens.nth(1)).toContainText("Faltou");
     await expect(itens.nth(2)).toContainText("Cancelada");
-    await expect(itens.nth(0)).toContainText("com a fisioterapeuta Ana");
     await expect(itens.nth(0)).toContainText("às 14h");
     await esperarTelaAcessivel(page);
   });

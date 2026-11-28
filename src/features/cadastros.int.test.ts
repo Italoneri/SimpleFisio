@@ -2,24 +2,21 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createPatientSession } from "@/features/auth/sessao";
 import { verifyPassword } from "@/features/auth/senha";
 import { db } from "@/lib/db";
-import { criarAdmin, criarConfiguracoes, criarProfissional, resetDb } from "@/test/db";
+import { criarAdmin, criarConfiguracoes, resetDb } from "@/test/db";
 import type { Ator } from "./agenda/consultas";
 import { atualizarClinica } from "./configuracoes/atualizar";
 import { atualizarUsuario, criarUsuario, redefinirSenha } from "./equipe/cadastro";
 import { atualizarPaciente, criarPaciente, listarPacientes } from "./pacientes/cadastro";
-import { criarSala, definirSalaAtiva } from "./salas/cadastro";
 
 const TELEFONE = "+5562900000001";
 
 describe("cadastros", () => {
   let admin: Ator;
-  let profissional: Ator;
 
   beforeEach(async () => {
     await resetDb();
     await criarConfiguracoes();
     admin = { userId: (await criarAdmin()).id, role: "ADMIN" };
-    profissional = { userId: (await criarProfissional()).id, role: "PROFISSIONAL" };
   });
 
   describe("pacientes", () => {
@@ -39,14 +36,6 @@ describe("cadastros", () => {
       await criarPaciente(admin, { name: "Maria", phone: TELEFONE });
 
       expect(await criarPaciente(admin, { name: "José", phone: TELEFONE })).toMatchObject({ ok: true });
-    });
-
-    it("recusa quando quem pede é profissional", async () => {
-      expect(await criarPaciente(profissional, { name: "Maria", phone: TELEFONE })).toEqual({
-        ok: false,
-        error: "proibido",
-      });
-      expect(await db.patient.count()).toBe(0);
     });
 
     it("encerra as sessões quando o telefone muda", async () => {
@@ -90,13 +79,7 @@ describe("cadastros", () => {
   });
 
   describe("equipe", () => {
-    const NOVA = {
-      name: "Carla Dias",
-      displayName: "a estagiária Carla",
-      email: "Carla@Teste.Local",
-      password: "senha-inicial-123",
-      role: "PROFISSIONAL" as const,
-    };
+    const NOVA = { name: "Carla Dias", email: "Carla@Teste.Local", password: "senha-inicial-123" };
 
     it("cria a conta com a senha em hash e o e-mail em minúsculas", async () => {
       const resultado = await criarUsuario(admin, NOVA);
@@ -105,6 +88,7 @@ describe("cadastros", () => {
       const usuario = await db.user.findUniqueOrThrow({ where: { email: "carla@teste.local" } });
       expect(usuario.passwordHash).not.toContain("senha-inicial-123");
       expect(await verifyPassword(usuario.passwordHash, "senha-inicial-123")).toBe(true);
+      expect(usuario.role).toBe("ADMIN");
       expect(await db.auditLog.count({ where: { action: "usuario.criar" } })).toBe(1);
     });
 
@@ -114,21 +98,31 @@ describe("cadastros", () => {
       expect(await criarUsuario(admin, NOVA)).toEqual({ ok: false, error: "email_em_uso" });
     });
 
-    it("recusa quando quem pede é profissional", async () => {
-      expect(await criarUsuario(profissional, NOVA)).toEqual({ ok: false, error: "proibido" });
-    });
-
-    it("não deixa o admin desativar a própria conta nem tirar o próprio perfil de admin", async () => {
+    it("não deixa a recepção desativar a própria conta", async () => {
       const eu = await db.user.findUniqueOrThrow({ where: { id: admin.userId } });
-      const dados = { name: eu.name, displayName: eu.displayName };
 
-      expect(await atualizarUsuario(admin, admin.userId, { ...dados, role: "ADMIN", active: false })).toEqual({
+      expect(await atualizarUsuario(admin, admin.userId, { name: eu.name, email: eu.email, active: false })).toEqual({
         ok: false,
         error: "propria_conta",
       });
+    });
+
+    it("edita nome e e-mail, e recusa o e-mail de outra conta", async () => {
+      const criado = await criarUsuario(admin, NOVA);
+      if (!criado.ok) throw new Error("usuário deveria existir");
+      const eu = await db.user.findUniqueOrThrow({ where: { id: admin.userId } });
+
       expect(
-        await atualizarUsuario(admin, admin.userId, { ...dados, role: "PROFISSIONAL", active: true }),
-      ).toEqual({ ok: false, error: "propria_conta" });
+        await atualizarUsuario(admin, criado.value.id, { name: "Carla Souza", email: "carla.souza@teste.local", active: true }),
+      ).toEqual({ ok: true, value: undefined });
+      expect(await db.user.findUniqueOrThrow({ where: { id: criado.value.id } })).toMatchObject({
+        name: "Carla Souza",
+        email: "carla.souza@teste.local",
+      });
+      expect(await atualizarUsuario(admin, criado.value.id, { name: "Carla", email: eu.email, active: true })).toEqual({
+        ok: false,
+        error: "email_em_uso",
+      });
     });
 
     it("desativar uma conta encerra as sessões dela", async () => {
@@ -138,12 +132,7 @@ describe("cadastros", () => {
         data: { tokenHash: "x", kind: "STAFF", userId: criado.value.id, expiresAt: new Date(Date.now() + 60_000) },
       });
 
-      await atualizarUsuario(admin, criado.value.id, {
-        name: NOVA.name,
-        displayName: NOVA.displayName,
-        role: "PROFISSIONAL",
-        active: false,
-      });
+      await atualizarUsuario(admin, criado.value.id, { name: NOVA.name, email: NOVA.email, active: false });
 
       expect(await db.session.count()).toBe(0);
     });
@@ -163,25 +152,6 @@ describe("cadastros", () => {
     });
   });
 
-  describe("salas", () => {
-    it("cria e desativa uma sala, com auditoria", async () => {
-      const criada = await criarSala(admin, "Sala 3");
-      if (!criada.ok) throw new Error("sala deveria existir");
-
-      await definirSalaAtiva(admin, criada.value.id, false);
-
-      expect(await db.room.findFirstOrThrow()).toMatchObject({ name: "Sala 3", active: false });
-      expect(await db.auditLog.count({ where: { entityType: "Room" } })).toBe(2);
-    });
-
-    it("avisa quando o nome já existe e recusa profissional", async () => {
-      await criarSala(admin, "Sala 3");
-
-      expect(await criarSala(admin, "Sala 3")).toEqual({ ok: false, error: "nome_em_uso" });
-      expect(await criarSala(profissional, "Sala 4")).toEqual({ ok: false, error: "proibido" });
-    });
-  });
-
   describe("configurações", () => {
     const DADOS = {
       clinicName: "Clínica-Escola",
@@ -191,7 +161,7 @@ describe("cadastros", () => {
       reminderOffsetsMinutes: [2880, 60],
       patientSessionDays: 30,
       defaultDurationMinutes: 40,
-      maxPatientsPerSlot: 6,
+      receptionDirections: "Bloco B, térreo.",
     };
 
     it("atualiza as configurações e audita", async () => {
@@ -200,8 +170,11 @@ describe("cadastros", () => {
       expect(await db.auditLog.count({ where: { action: "configuracoes.atualizar" } })).toBe(1);
     });
 
-    it("recusa quando quem pede é profissional", async () => {
-      expect(await atualizarClinica(profissional, DADOS)).toEqual({ ok: false, error: "proibido" });
+    it("aceita a clínica sem WhatsApp e sem orientação de chegada", async () => {
+      const semWhatsapp = { ...DADOS, officialWhatsapp: null, whatsappGreeting: null, receptionDirections: null };
+
+      expect(await atualizarClinica(admin, semWhatsapp)).toEqual({ ok: true, value: undefined });
+      expect(await db.clinicSettings.findUniqueOrThrow({ where: { id: "clinica" } })).toMatchObject(semWhatsapp);
     });
   });
 });

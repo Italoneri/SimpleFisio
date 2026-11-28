@@ -6,9 +6,6 @@ export const SENHA_EQUIPE = "senha-de-teste-123";
 
 export type Cenario = {
   adminId: string;
-  profissionalId: string;
-  outroProfissionalId: string;
-  salaId: string;
   mariaId: string;
   joseId: string;
   antoniaId: string;
@@ -59,7 +56,7 @@ export async function entrarComoEquipe(page: Page, email: string): Promise<void>
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(SENHA_EQUIPE);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL(/\/(admin|profissional)\//);
+  await page.waitForURL(/\/admin\//);
 }
 
 /** Verifica WCAG 2.2 A e AA com o axe na página atual. */

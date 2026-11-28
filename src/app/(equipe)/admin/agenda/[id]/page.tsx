@@ -14,9 +14,9 @@ import { diaLocal, formatDataPorExtenso, horaLocal } from "@/lib/datas";
 export const metadata: Metadata = { title: "Consulta" };
 
 export default async function PaginaConsulta({ params }: PageProps<"/admin/agenda/[id]">) {
-  const session = await requireStaff(["ADMIN"]);
+  await requireStaff(["ADMIN"]);
   const { id } = await params;
-  const consulta = await consultaComDetalhes(session, id);
+  const consulta = await consultaComDetalhes(id);
   if (!consulta) notFound();
 
   const ativa = STATUS_ATIVOS.includes(consulta.status);
@@ -29,10 +29,6 @@ export default async function PaginaConsulta({ params }: PageProps<"/admin/agend
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt className="font-bold">Quando</dt>
         <dd>{formatDataPorExtenso(consulta.startsAt)}</dd>
-        <dt className="font-bold">Profissional</dt>
-        <dd>{consulta.professional.name}</dd>
-        <dt className="font-bold">Sala</dt>
-        <dd>{consulta.room?.name ?? "Sem sala definida"}</dd>
         <dt className="font-bold">Situação</dt>
         <dd>{ROTULO_DO_STATUS[consulta.status]}</dd>
         <dt className="font-bold">Resposta do paciente</dt>

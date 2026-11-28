@@ -11,7 +11,6 @@ const TABELAS = [
   "Appointment",
   "AppointmentSeries",
   "Patient",
-  "Room",
   "User",
   "ClinicSettings",
 ];
@@ -33,24 +32,9 @@ export async function criarAdmin(): Promise<{ id: string }> {
   return db.user.create({
     data: {
       name: `Admin ${n}`,
-      displayName: `a recepcionista Admin ${n}`,
       email: `admin${n}@teste.local`,
       passwordHash: "x",
       role: "ADMIN",
-    },
-    select: { id: true },
-  });
-}
-
-export async function criarProfissional(nome = "Ana"): Promise<{ id: string }> {
-  const n = proximo();
-  return db.user.create({
-    data: {
-      name: `${nome} ${n}`,
-      displayName: `a fisioterapeuta ${nome}`,
-      email: `prof${n}@teste.local`,
-      passwordHash: "x",
-      role: "PROFISSIONAL",
     },
     select: { id: true },
   });
@@ -61,10 +45,6 @@ export async function criarPaciente(
   phone = "+5562900000001",
 ): Promise<{ id: string }> {
   return db.patient.create({ data: { name: nome, phone }, select: { id: true } });
-}
-
-export async function criarSala(nome?: string): Promise<{ id: string }> {
-  return db.room.create({ data: { name: nome ?? `Sala ${proximo()}` }, select: { id: true } });
 }
 
 export async function criarConfiguracoes(): Promise<void> {

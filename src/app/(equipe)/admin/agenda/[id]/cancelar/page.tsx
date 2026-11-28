@@ -11,17 +11,16 @@ export const metadata: Metadata = { title: "Cancelar consulta" };
 
 /** Confirmação em página própria, sem pop-up: cancelar avisa o paciente e não tem como desfazer. */
 export default async function PaginaCancelar({ params }: PageProps<"/admin/agenda/[id]/cancelar">) {
-  const session = await requireStaff(["ADMIN"]);
+  await requireStaff(["ADMIN"]);
   const { id } = await params;
-  const consulta = await consultaComDetalhes(session, id);
+  const consulta = await consultaComDetalhes(id);
   if (!consulta) notFound();
 
   return (
     <div className="flex max-w-2xl flex-col gap-5">
       <h1 className="text-2xl font-bold">Cancelar consulta?</h1>
       <p>
-        <strong>{consulta.patient.name ?? "Paciente removido"}</strong>, {formatDataPorExtenso(consulta.startsAt)},
-        com {consulta.professional.name}.
+        <strong>{consulta.patient.name ?? "Paciente removido"}</strong>, {formatDataPorExtenso(consulta.startsAt)}.
       </p>
       <p>O paciente recebe um aviso de cancelamento. Esta ação não pode ser desfeita.</p>
 

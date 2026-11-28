@@ -1,14 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { somarMinutos } from "@/lib/datas";
-import {
-  criarAdmin,
-  criarConfiguracoes,
-  criarPaciente,
-  criarProfissional,
-  criarSala,
-  resetDb,
-} from "@/test/db";
+import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
 import {
   agendaEntre,
   cancelarConsulta,
@@ -26,33 +19,16 @@ import {
 const AGORA = new Date("2026-11-16T12:00:00Z"); // segunda-feira, 9h em São Paulo
 const h = (dia: string, hora: string): Date => new Date(`2026-11-${dia}T${hora}:00Z`);
 
-type Cenario = {
-  admin: Ator;
-  profissional: Ator;
-  outroProfissional: Ator;
-  pacienteId: string;
-  outroPacienteId: string;
-  salaId: string;
-};
+type Cenario = { admin: Ator; pacienteId: string; outroPacienteId: string };
 
 async function cenario(): Promise<Cenario> {
   await criarConfiguracoes();
-  const [admin, prof, outro, paciente, outroPaciente, sala] = await Promise.all([
+  const [admin, paciente, outroPaciente] = await Promise.all([
     criarAdmin(),
-    criarProfissional("Ana"),
-    criarProfissional("Bruno"),
     criarPaciente("Maria das Dores", "+5562900000001"),
     criarPaciente("Antônia Pereira", "+5562900000002"),
-    criarSala(),
   ]);
-  return {
-    admin: { userId: admin.id, role: "ADMIN" },
-    profissional: { userId: prof.id, role: "PROFISSIONAL" },
-    outroProfissional: { userId: outro.id, role: "PROFISSIONAL" },
-    pacienteId: paciente.id,
-    outroPacienteId: outroPaciente.id,
-    salaId: sala.id,
-  };
+  return { admin: { userId: admin.id, role: "ADMIN" }, pacienteId: paciente.id, outroPacienteId: outroPaciente.id };
 }
 
 describe("agenda", () => {
@@ -63,20 +39,7 @@ describe("agenda", () => {
     c = await cenario();
   });
 
-  const nova = (startsAt: Date, extra: { patientId?: string; professionalId?: string; roomId?: string } = {}) =>
-    criarConsulta(
-      c.admin,
-      {
-        patientId: extra.patientId ?? c.pacienteId,
-        professionalId: extra.professionalId ?? c.profissional.userId,
-        roomId: extra.roomId,
-        startsAt,
-      },
-      AGORA,
-    );
-
-  const limitarPorHorario = (maxPatientsPerSlot: number) =>
-    db.clinicSettings.update({ where: { id: "clinica" }, data: { maxPatientsPerSlot } });
+  const nova = (startsAt: Date, patientId = c.pacienteId) => criarConsulta(c.admin, { patientId, startsAt }, AGORA);
 
   async function criada(startsAt: Date): Promise<string> {
     const resultado = await nova(startsAt);
@@ -104,40 +67,19 @@ describe("agenda", () => {
       });
     });
 
-    it("aceita vários pacientes no mesmo horário do profissional, na mesma sala", async () => {
-      await nova(h("20", "17:00"), { roomId: c.salaId });
+    it("aceita vários pacientes no mesmo horário, sem limite", async () => {
+      const outros = await Promise.all(
+        Array.from({ length: 9 }, (_, i) => criarPaciente(`Paciente ${i}`, `+556290000010${i}`)),
+      );
 
-      const resultado = await nova(h("20", "17:00"), { patientId: c.outroPacienteId, roomId: c.salaId });
+      const resultados = [await nova(h("20", "17:00"))];
+      for (const outro of outros) resultados.push(await nova(h("20", "17:00"), outro.id));
 
-      expect(resultado).toMatchObject({ ok: true });
-      expect(await db.appointment.count()).toBe(2);
+      expect(resultados.every((r) => r.ok)).toBe(true);
+      expect(await db.appointment.count()).toBe(10);
     });
 
-    it("recusa quando o horário do profissional já está cheio, sem criar nada", async () => {
-      await limitarPorHorario(1);
-      await nova(h("20", "17:00"));
-
-      const resultado = await nova(h("20", "17:30"), { patientId: c.outroPacienteId });
-
-      expect(resultado).toEqual({
-        ok: false,
-        error: { tipo: "conflito", conflitos: [{ tipo: "lotado", startsAt: h("20", "17:30") }] },
-      });
-      expect(await db.appointment.count()).toBe(1);
-    });
-
-    it("conta a lotação pelo instante mais cheio, não pelo total de consultas que encostam", async () => {
-      await limitarPorHorario(2);
-      const terceiro = await criarPaciente("José Silva", "+5562900000003");
-      // Duas consultas que não se sobrepõem entre si: 14h00–14h50 e 14h50–15h40.
-      await nova(h("20", "17:00"));
-      await nova(h("20", "17:50"), { patientId: c.outroPacienteId });
-
-      // 14h20–15h10 cruza as duas, mas nunca há mais de 2 pessoas ao mesmo tempo.
-      expect(await nova(h("20", "17:20"), { patientId: terceiro.id })).toMatchObject({ ok: true });
-    });
-
-    it("recusa o mesmo paciente duas vezes no mesmo horário do profissional", async () => {
+    it("recusa o mesmo paciente em horários que se sobrepõem", async () => {
       await nova(h("20", "17:00"));
 
       expect(await nova(h("20", "17:30"))).toEqual({
@@ -146,58 +88,29 @@ describe("agenda", () => {
       });
     });
 
-    it("não conta a lotação de outro profissional", async () => {
-      await limitarPorHorario(1);
-      await nova(h("20", "17:00"));
-
-      const resultado = await nova(h("20", "17:00"), {
-        patientId: c.outroPacienteId,
-        professionalId: c.outroProfissional.userId,
-      });
-
-      expect(resultado).toMatchObject({ ok: true });
-    });
-
     it("aceita consultas encostadas: 14h00–14h50 e 14h50–15h40", async () => {
       await nova(h("20", "17:00"));
 
-      expect(await nova(h("20", "17:50"), { patientId: c.outroPacienteId })).toMatchObject({ ok: true });
+      expect(await nova(h("20", "17:50"))).toMatchObject({ ok: true });
     });
 
-    it("deixa passar só uma de duas criações simultâneas quando resta uma vaga", async () => {
-      await limitarPorHorario(1);
-      const resultados = await Promise.all([
-        nova(h("20", "17:00")),
-        nova(h("20", "17:00"), { patientId: c.outroPacienteId }),
-      ]);
+    it("deixa passar só uma de duas gravações simultâneas do mesmo paciente e horário", async () => {
+      const resultados = await Promise.all([nova(h("20", "17:00")), nova(h("20", "17:00"))]);
 
       expect(resultados.filter((r) => r.ok)).toHaveLength(1);
       expect(resultados.find((r) => !r.ok)).toMatchObject({ error: { tipo: "conflito" } });
       expect(await db.appointment.count()).toBe(1);
     });
 
-    it("recusa quando quem pede não é admin", async () => {
-      const resultado = await criarConsulta(
-        c.profissional,
-        { patientId: c.pacienteId, professionalId: c.profissional.userId, startsAt: h("20", "17:00") },
-        AGORA,
-      );
-
-      expect(resultado).toEqual({ ok: false, error: { tipo: "proibido" } });
-    });
-
-    it("recusa paciente anonimizado e profissional inativo", async () => {
+    it("recusa paciente anonimizado ou inativo", async () => {
       await db.patient.update({ where: { id: c.outroPacienteId }, data: { anonymizedAt: AGORA } });
-      await db.user.update({ where: { id: c.outroProfissional.userId }, data: { active: false } });
+      await db.patient.update({ where: { id: c.pacienteId }, data: { active: false } });
 
-      expect(await nova(h("20", "17:00"), { patientId: c.outroPacienteId })).toEqual({
+      expect(await nova(h("20", "17:00"), c.outroPacienteId)).toEqual({
         ok: false,
         error: { tipo: "dados_invalidos" },
       });
-      expect(await nova(h("20", "17:00"), { professionalId: c.outroProfissional.userId })).toEqual({
-        ok: false,
-        error: { tipo: "dados_invalidos" },
-      });
+      expect(await nova(h("20", "17:00"))).toEqual({ ok: false, error: { tipo: "dados_invalidos" } });
     });
 
     it("não avisa o paciente quando a consulta registrada já passou", async () => {
@@ -213,7 +126,6 @@ describe("agenda", () => {
         c.admin,
         {
           patientId: c.pacienteId,
-          professionalId: c.profissional.userId,
           primeiroDia: extra.primeiroDia ?? "2026-11-17",
           diasDaSemana: [2, 4],
           hora: "14:00",
@@ -235,15 +147,14 @@ describe("agenda", () => {
       });
     });
 
-    it("não cria nenhuma consulta quando uma data está cheia, e lista os conflitos", async () => {
-      await limitarPorHorario(1);
-      await nova(h("26", "17:20"), { patientId: c.outroPacienteId });
+    it("não cria nenhuma consulta quando o paciente já tem consulta numa das datas, e lista os conflitos", async () => {
+      await nova(h("26", "17:20"));
 
       const resultado = await serie();
 
       expect(resultado).toEqual({
         ok: false,
-        error: { tipo: "conflito", conflitos: [{ tipo: "lotado", startsAt: h("26", "17:00") }] },
+        error: { tipo: "conflito", conflitos: [{ tipo: "paciente", startsAt: h("26", "17:00") }] },
       });
       expect(await db.appointment.count()).toBe(1);
       expect(await db.appointmentSeries.count()).toBe(0);
@@ -272,20 +183,18 @@ describe("agenda", () => {
       expect(await db.auditLog.count({ where: { action: "consulta.remarcar" } })).toBe(1);
     });
 
-    it("recusa remarcar para um horário cheio", async () => {
-      await limitarPorHorario(1);
-      await nova(h("21", "13:00"), { patientId: c.outroPacienteId });
+    it("recusa remarcar para cima de outra consulta do mesmo paciente", async () => {
+      await nova(h("21", "13:00"));
       const id = await criada(h("20", "17:00"));
 
       expect(await remarcarConsulta(c.admin, id, h("21", "13:20"), AGORA)).toMatchObject({
         ok: false,
-        error: { tipo: "conflito", conflitos: [{ tipo: "lotado" }] },
+        error: { tipo: "conflito", conflitos: [{ tipo: "paciente" }] },
       });
       expect((await db.appointment.findUniqueOrThrow({ where: { id } })).startsAt).toEqual(h("20", "17:00"));
     });
 
     it("permite mover a consulta para um horário que só conflita com ela mesma", async () => {
-      await limitarPorHorario(1);
       const id = await criada(h("20", "17:00"));
 
       expect(await remarcarConsulta(c.admin, id, h("20", "17:20"), AGORA)).toMatchObject({ ok: true });
@@ -314,14 +223,7 @@ describe("agenda", () => {
     it("cancela esta e as próximas da série com uma mensagem só, sem tocar nas anteriores", async () => {
       await criarSerie(
         c.admin,
-        {
-          patientId: c.pacienteId,
-          professionalId: c.profissional.userId,
-          primeiroDia: "2026-11-17",
-          diasDaSemana: [2, 4],
-          hora: "14:00",
-          semanas: 2,
-        },
+        { patientId: c.pacienteId, primeiroDia: "2026-11-17", diasDaSemana: [2, 4], hora: "14:00", semanas: 2 },
         AGORA,
       );
       const consultas = await db.appointment.findMany({ orderBy: { startsAt: "asc" } });
@@ -334,22 +236,13 @@ describe("agenda", () => {
       expect(await db.reminder.count({ where: { kind: "SERIE_CANCELADA" } })).toBe(1);
       expect(await db.reminder.count({ where: { kind: "CANCELADA" } })).toBe(0);
     });
-
-    it("não deixa o profissional cancelar", async () => {
-      const id = await criada(h("20", "17:00"));
-
-      expect(await cancelarConsulta(c.profissional, id, "esta", AGORA)).toEqual({
-        ok: false,
-        error: { tipo: "proibido" },
-      });
-    });
   });
 
   describe("marcarStatus", () => {
-    it("deixa o profissional marcar a própria consulta como realizada depois do início", async () => {
+    it("deixa a recepção marcar a consulta como realizada depois do início", async () => {
       const id = await criada(h("20", "17:00"));
 
-      const resultado = await marcarStatus(c.profissional, id, "REALIZADA", h("20", "18:00"));
+      const resultado = await marcarStatus(c.admin, id, "REALIZADA", h("20", "18:00"));
 
       expect(resultado).toMatchObject({ ok: true });
       expect((await db.appointment.findUniqueOrThrow({ where: { id } })).status).toBe("REALIZADA");
@@ -359,19 +252,17 @@ describe("agenda", () => {
     it("não deixa marcar como realizada antes do horário", async () => {
       const id = await criada(h("20", "17:00"));
 
-      expect(await marcarStatus(c.profissional, id, "REALIZADA", AGORA)).toEqual({
+      expect(await marcarStatus(c.admin, id, "REALIZADA", AGORA)).toEqual({
         ok: false,
         error: { tipo: "transicao_invalida" },
       });
     });
 
-    it("não deixa um profissional mexer na consulta de outro", async () => {
+    it("corrige uma falta marcada por engano", async () => {
       const id = await criada(h("20", "17:00"));
+      await marcarStatus(c.admin, id, "FALTOU", h("20", "18:00"));
 
-      expect(await marcarStatus(c.outroProfissional, id, "FALTOU", h("20", "18:00"))).toEqual({
-        ok: false,
-        error: { tipo: "nao_encontrada" },
-      });
+      expect(await marcarStatus(c.admin, id, "REALIZADA", h("20", "18:05"))).toMatchObject({ ok: true });
     });
   });
 
@@ -423,16 +314,13 @@ describe("agenda", () => {
   });
 
   describe("consultas do paciente", () => {
-    it("mostra a próxima consulta ativa com o nome de exibição do profissional", async () => {
+    it("mostra a próxima consulta ativa", async () => {
       const cancelada = await criada(h("18", "17:00"));
       await cancelarConsulta(c.admin, cancelada, "esta", AGORA);
       const id = await criada(h("20", "17:00"));
       await criada(h("24", "17:00"));
 
-      expect(await proximaConsulta(c.pacienteId, AGORA)).toMatchObject({
-        id,
-        professional: { displayName: "a fisioterapeuta Ana" },
-      });
+      expect(await proximaConsulta(c.pacienteId, AGORA)).toMatchObject({ id });
       expect(await consultasFuturas(c.pacienteId, AGORA)).toHaveLength(2);
     });
 
@@ -445,7 +333,7 @@ describe("agenda", () => {
       const cancelada = await criada(h("20", "17:00"));
       await cancelarConsulta(c.admin, cancelada, "esta", AGORA);
       await criada(h("24", "17:00"));
-      await nova(h("11", "17:00"), { patientId: c.outroPacienteId });
+      await nova(h("11", "17:00"), c.outroPacienteId);
 
       const lista = await historico(c.pacienteId, AGORA);
 
@@ -455,18 +343,12 @@ describe("agenda", () => {
   });
 
   describe("agendaEntre", () => {
-    it("lista as consultas do período, filtrando por profissional", async () => {
+    it("lista as consultas do período", async () => {
       await criada(h("20", "17:00"));
-      await nova(h("20", "17:00"), {
-        patientId: c.outroPacienteId,
-        professionalId: c.outroProfissional.userId,
-      });
+      await nova(h("20", "17:00"), c.outroPacienteId);
       await criada(somarMinutos(h("20", "17:00"), 7 * 24 * 60));
 
-      const periodo = { inicio: h("20", "03:00"), fim: h("21", "03:00") };
-
-      expect(await agendaEntre(periodo)).toHaveLength(2);
-      expect(await agendaEntre({ ...periodo, professionalId: c.profissional.userId })).toHaveLength(1);
+      expect(await agendaEntre({ inicio: h("20", "03:00"), fim: h("21", "03:00") })).toHaveLength(2);
     });
   });
 });

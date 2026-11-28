@@ -4,7 +4,7 @@ import { listarAuditoria } from "@/features/auditoria/consulta";
 import { createPatientSession, resolveSession } from "@/features/auth/sessao";
 import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
-import { criarAdmin, criarConfiguracoes, criarProfissional, resetDb } from "@/test/db";
+import { criarAdmin, criarConfiguracoes, resetDb } from "@/test/db";
 import { criarPaciente } from "./cadastro";
 import { anonimizarPaciente, encerrarSessoes, excluirPaciente, exportarPaciente } from "./lgpd";
 
@@ -24,8 +24,6 @@ const OPERACOES = [
 
 describe("LGPD", () => {
   let admin: Ator;
-  let profissional: Ator;
-  let outroProfissionalId: string;
   let mariaId: string;
   let joseId: string;
 
@@ -35,8 +33,8 @@ describe("LGPD", () => {
     return criado.value.id;
   }
 
-  async function marcar(patientId: string, startsAt: Date, professionalId = profissional.userId): Promise<string> {
-    const marcada = await criarConsulta(admin, { patientId, professionalId, startsAt }, somarMinutos(startsAt, -2 * DIA));
+  async function marcar(patientId: string, startsAt: Date): Promise<string> {
+    const marcada = await criarConsulta(admin, { patientId, startsAt }, somarMinutos(startsAt, -2 * DIA));
     if (!marcada.ok) throw new Error("consulta deveria ter sido criada");
     return marcada.value.id;
   }
@@ -56,8 +54,6 @@ describe("LGPD", () => {
     await resetDb();
     await criarConfiguracoes();
     admin = { userId: (await criarAdmin()).id, role: "ADMIN" };
-    profissional = { userId: (await criarProfissional("Ana")).id, role: "PROFISSIONAL" };
-    outroProfissionalId = (await criarProfissional("Bruno")).id;
     mariaId = await cadastrar("Maria das Dores", TELEFONE);
     joseId = await cadastrar("José Silva", OUTRO_TELEFONE);
   });
@@ -104,7 +100,7 @@ describe("LGPD", () => {
       await createPatientSession(joseId, OUTRO_TELEFONE, AGORA);
       await inscrever(joseId, "aparelho-do-jose");
       await desafioOtp(OUTRO_TELEFONE);
-      const consultaDoJose = await marcar(joseId, AMANHA, outroProfissionalId);
+      const consultaDoJose = await marcar(joseId, AMANHA);
 
       await anonimizarPaciente(admin, mariaId, AGORA);
 
@@ -218,14 +214,14 @@ describe("LGPD", () => {
       expect(exportado.value).toMatchObject({
         geradoEm: AGORA.toISOString(),
         paciente: { id: mariaId, nome: "Maria das Dores", telefone: TELEFONE },
-        consultas: [{ inicio: AMANHA.toISOString(), status: "AGENDADA", profissional: expect.stringContaining("Ana") }],
+        consultas: [{ inicio: AMANHA.toISOString(), status: "AGENDADA", respostaDoPaciente: null }],
       });
       expect(exportado.value.lembretes.map((lembrete) => lembrete.tipo)).toContain("CRIADA");
     });
 
     it("não traz nada de outro paciente", async () => {
       await marcar(mariaId, AMANHA);
-      await marcar(joseId, somarMinutos(AMANHA, DIA), outroProfissionalId);
+      await marcar(joseId, somarMinutos(AMANHA, DIA));
 
       const exportado = await exportarPaciente(admin, mariaId, AGORA);
 
@@ -233,7 +229,6 @@ describe("LGPD", () => {
       expect(json).not.toContain("José");
       expect(json).not.toContain(OUTRO_TELEFONE);
       expect(json).not.toContain(joseId);
-      expect(json).not.toContain("Bruno");
     });
 
     it("não exporta paciente anonimizado", async () => {
@@ -253,13 +248,6 @@ describe("LGPD", () => {
       const linhas = await auditoriaDoPaciente(mariaId);
       expect(linhas.at(-1)).toMatchObject({ action, actorUserId: admin.userId, entityId: mariaId });
       expect(JSON.stringify(linhas.at(-1)?.details)).not.toMatch(/62\D*9\D*0000\D*0001|\*{4}/);
-    });
-
-    it("recusa quando quem pede é profissional, sem mudar nada", async () => {
-      expect(await operacao(profissional, mariaId)).toEqual({ ok: false, error: "proibido" });
-
-      expect(await db.patient.findUniqueOrThrow({ where: { id: mariaId } })).toMatchObject({ phone: TELEFONE });
-      expect(await auditoriaDoPaciente(mariaId)).toHaveLength(1);
     });
 
     it("responde não encontrado para paciente que não existe", async () => {

@@ -10,9 +10,9 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Só a recepção usa o painel. O enum fica para um perfil futuro.
 enum Role {
   ADMIN
-  PROFISSIONAL
 }
 
 enum AppointmentStatus {
@@ -51,12 +51,10 @@ enum ReminderStatus {
   IGNORADO
 }
 
-/// Equipe da clínica (admin e profissionais).
+/// Equipe da clínica (recepção).
 model User {
   id               String   @id @default(cuid())
   name             String
-  /// Como o paciente lê o nome: "a fisioterapeuta Ana".
-  displayName      String
   email            String   @unique
   passwordHash     String
   role             Role
@@ -66,7 +64,6 @@ model User {
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
 
   sessions            Session[]
-  appointments        Appointment[]       @relation("ProfessionalAppointments")
   createdAppointments Appointment[]       @relation("CreatedAppointments")
   createdSeries       AppointmentSeries[]
   auditLogs           AuditLog[]
@@ -90,15 +87,6 @@ model Patient {
   @@index([phone])
 }
 
-model Room {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-
-  appointments Appointment[]
-}
-
 /// Guarda só a regra da recorrência; cada consulta da série é uma linha normal em Appointment.
 model AppointmentSeries {
   id          String   @id @default(cuid())
@@ -115,14 +103,11 @@ model AppointmentSeries {
   reminders    Reminder[]
 }
 
-/// Vários pacientes cabem no mesmo horário de um profissional, até ClinicSettings.maxPatientsPerSlot
-/// (checado pela aplicação). O banco só impede o mesmo paciente duas vezes no mesmo horário do
-/// mesmo profissional (ver a migration "lotacao_por_horario").
+/// Sem limite de pacientes por horário: a recepção sabe a lotação. O banco só impede o mesmo
+/// paciente em dois horários que se sobrepõem (ver a migration "sem_profissionais_e_salas").
 model Appointment {
   id              String            @id @default(cuid())
   patientId       String
-  professionalId  String
-  roomId          String?
   startsAt        DateTime          @db.Timestamptz(3)
   endsAt          DateTime          @db.Timestamptz(3)
   status          AppointmentStatus @default(AGENDADA)
@@ -135,15 +120,12 @@ model Appointment {
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
-  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  professional User               @relation("ProfessionalAppointments", fields: [professionalId], references: [id])
-  room         Room?              @relation(fields: [roomId], references: [id])
-  series       AppointmentSeries? @relation(fields: [seriesId], references: [id])
-  createdBy    User               @relation("CreatedAppointments", fields: [createdById], references: [id])
-  reminders    Reminder[]
+  patient   Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  series    AppointmentSeries? @relation(fields: [seriesId], references: [id])
+  createdBy User               @relation("CreatedAppointments", fields: [createdById], references: [id])
+  reminders Reminder[]
 
   @@index([patientId, startsAt])
-  @@index([professionalId, startsAt])
   @@index([startsAt])
 }
 
@@ -235,9 +217,9 @@ model ClinicSettings {
   /// Dias sem abrir o aplicativo até a sessão do paciente vencer (renovada a cada uso).
   patientSessionDays     Int      @default(180)
   defaultDurationMinutes Int      @default(50)
-  /// Quantos pacientes cada profissional atende ao mesmo tempo.
-  maxPatientsPerSlot     Int      @default(4)
-  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+  /// "Como chegar à recepção" (ex.: bloco, andar), mostrado no Início do paciente.
+  receptionDirections    String?  @db.VarChar(200)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model AuditLog {

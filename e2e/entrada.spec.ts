@@ -111,12 +111,6 @@ test.describe("entrada da equipe", () => {
     await expect(page).toHaveURL(/\/admin\/agenda/);
   });
 
-  test("profissional cai na própria agenda", async ({ page }) => {
-    await entrarComoEquipe(page, "ana@teste.local");
-
-    await expect(page).toHaveURL(/\/profissional\/agenda/);
-  });
-
   test("senha errada mostra erro sem dizer qual campo está errado", async ({ page }) => {
     await page.goto("/equipe/entrar");
     await page.getByLabel("E-mail").fill("admin@teste.local");

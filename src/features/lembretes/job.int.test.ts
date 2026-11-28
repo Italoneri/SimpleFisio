@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { cancelarConsulta, criarConsulta, remarcarConsulta, responderPresenca, type Ator } from "@/features/agenda/consultas";
 import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
-import { criarAdmin, criarConfiguracoes, criarPaciente, criarProfissional, resetDb } from "@/test/db";
+import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
 import type { NotificationChannel, Recipient, ReminderMessage, SendResult } from "./canais/tipos";
 import { executarJob, processarPendentes } from "./job";
 
@@ -26,7 +26,6 @@ class CanalFalso implements NotificationChannel {
 
 describe("job de lembretes", () => {
   let admin: Ator;
-  let professionalId: string;
   let patientId: string;
   let canal: CanalFalso;
 
@@ -34,13 +33,12 @@ describe("job de lembretes", () => {
     await resetDb();
     await criarConfiguracoes();
     admin = { userId: (await criarAdmin()).id, role: "ADMIN" };
-    professionalId = (await criarProfissional()).id;
     patientId = (await criarPaciente("Maria das Dores", "+5562900000001")).id;
     canal = new CanalFalso();
   });
 
   async function consultaMarcada(startsAt = INICIO, marcadaEm = MARCADA_EM): Promise<string> {
-    const resultado = await criarConsulta(admin, { patientId, professionalId, startsAt }, marcadaEm);
+    const resultado = await criarConsulta(admin, { patientId, startsAt }, marcadaEm);
     if (!resultado.ok) throw new Error("consulta deveria ter sido criada");
     return resultado.value.id;
   }

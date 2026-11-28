@@ -72,22 +72,20 @@ describe("podeTransicionar", () => {
   const DEPOIS = new Date("2026-11-20T17:10:00Z");
 
   it.each([
-    ["AGENDADA", "CONFIRMADA", "ADMIN", ANTES, true],
-    ["AGENDADA", "CONFIRMADA", "PROFISSIONAL", ANTES, true],
-    ["AGENDADA", "REALIZADA", "PROFISSIONAL", DEPOIS, true],
-    ["CONFIRMADA", "FALTOU", "ADMIN", DEPOIS, true],
-    ["AGENDADA", "REALIZADA", "PROFISSIONAL", ANTES, false],
-    ["CONFIRMADA", "FALTOU", "ADMIN", ANTES, false],
-    ["AGENDADA", "CANCELADA", "ADMIN", ANTES, true],
-    ["CONFIRMADA", "CANCELADA", "ADMIN", DEPOIS, true],
-    ["AGENDADA", "CANCELADA", "PROFISSIONAL", ANTES, false],
-    ["REALIZADA", "FALTOU", "PROFISSIONAL", DEPOIS, true],
-    ["FALTOU", "REALIZADA", "ADMIN", DEPOIS, true],
-    ["CANCELADA", "AGENDADA", "ADMIN", ANTES, false],
-    ["REALIZADA", "CANCELADA", "ADMIN", DEPOIS, false],
-    ["REALIZADA", "AGENDADA", "ADMIN", DEPOIS, false],
-    ["AGENDADA", "AGENDADA", "ADMIN", ANTES, false],
-  ] as const)("%s → %s por %s", (de, para, role, agora, esperado) => {
-    expect(podeTransicionar(de, para, { role, agora, startsAt: INICIO })).toBe(esperado);
+    ["AGENDADA", "CONFIRMADA", ANTES, true],
+    ["AGENDADA", "REALIZADA", DEPOIS, true],
+    ["CONFIRMADA", "FALTOU", DEPOIS, true],
+    ["AGENDADA", "REALIZADA", ANTES, false],
+    ["CONFIRMADA", "FALTOU", ANTES, false],
+    ["AGENDADA", "CANCELADA", ANTES, true],
+    ["CONFIRMADA", "CANCELADA", DEPOIS, true],
+    ["REALIZADA", "FALTOU", DEPOIS, true],
+    ["FALTOU", "REALIZADA", DEPOIS, true],
+    ["CANCELADA", "AGENDADA", ANTES, false],
+    ["REALIZADA", "CANCELADA", DEPOIS, false],
+    ["REALIZADA", "AGENDADA", DEPOIS, false],
+    ["AGENDADA", "AGENDADA", ANTES, false],
+  ] as const)("%s → %s (agora: %s) dá %s", (de, para, agora, esperado) => {
+    expect(podeTransicionar(de, para, { agora, startsAt: INICIO })).toBe(esperado);
   });
 });

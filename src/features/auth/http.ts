@@ -25,10 +25,7 @@ const TELEFONE_OTP_VALIDADE_MIN = 30;
 export const ROTA_ENTRAR_PACIENTE = "/entrar";
 export const ROTA_ENTRAR_EQUIPE = "/equipe/entrar";
 
-const INICIO_POR_PERFIL = {
-  ADMIN: "/admin/agenda",
-  PROFISSIONAL: "/profissional/agenda",
-} as const;
+const INICIO_POR_PERFIL = { ADMIN: "/admin/agenda" } as const satisfies Record<StaffSession["role"], string>;
 
 const opcoesDeCookie = {
   httpOnly: true,

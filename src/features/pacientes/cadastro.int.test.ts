@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Ator } from "@/features/agenda/consultas";
 import { clinicCodeStatus, verifyOtp } from "@/features/auth/otp";
 import { db } from "@/lib/db";
-import { criarAdmin, criarConfiguracoes, criarProfissional, resetDb } from "@/test/db";
+import { criarAdmin, criarConfiguracoes, resetDb } from "@/test/db";
 import { atualizarPaciente, criarPaciente, gerarCodigoDeAcesso } from "./cadastro";
 
 const TELEFONE = "+5562900000001";
@@ -85,17 +85,7 @@ describe("código de acesso do paciente", () => {
   });
 
   describe("recusa gerar código", () => {
-    const profissional = async (): Promise<Ator> => ({
-      userId: (await criarProfissional()).id,
-      role: "PROFISSIONAL",
-    });
-
     const CASOS = [
-      {
-        caso: "para profissional",
-        erro: "proibido",
-        preparar: async (id: string) => ({ ator: await profissional(), id }),
-      },
       {
         caso: "para paciente que não existe",
         erro: "nao_encontrado",

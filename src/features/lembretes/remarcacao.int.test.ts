@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { criarConsulta, remarcarConsulta, type Ator } from "@/features/agenda/consultas";
 import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
-import { criarAdmin, criarConfiguracoes, criarPaciente, criarProfissional, resetDb } from "@/test/db";
+import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
 
 const HORA = 60;
 const HORARIO_A = new Date("2026-11-20T17:00:00Z");
@@ -25,8 +25,7 @@ describe("avisos de remarcação", () => {
     await criarConfiguracoes();
     admin = { userId: (await criarAdmin()).id, role: "ADMIN" };
     const patientId = (await criarPaciente("Maria das Dores", "+5562900000001")).id;
-    const professionalId = (await criarProfissional()).id;
-    const marcada = await criarConsulta(admin, { patientId, professionalId, startsAt: HORARIO_A }, MARCADA_EM);
+    const marcada = await criarConsulta(admin, { patientId, startsAt: HORARIO_A }, MARCADA_EM);
     if (!marcada.ok) throw new Error("consulta deveria ter sido criada");
     consultaId = marcada.value.id;
   });
