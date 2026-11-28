@@ -130,7 +130,7 @@ Os lembretes são criados e enviados quando alguém chama `POST /api/cron/lembre
 | Docker ou servidor próprio | `pnpm cron` (`scripts/cron.ts`), com `APP_URL` e `CRON_SECRET`. |
 | Vercel Cron | Só no plano pago: o gratuito roda uma vez por dia, o que perde o lembrete de 2 horas antes. Por isso o projeto não traz `vercel.json`. |
 
-Avisos de consulta marcada, remarcada ou cancelada saem logo depois da ação da recepção; se o envio falhar, o agendador reenvia.
+Avisos de consulta marcada, remarcada ou cancelada, e de atendimento suspenso, saem logo depois da ação da recepção; se o envio falhar, o agendador reenvia.
 
 ## Testes
 

@@ -98,7 +98,9 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | "Aumentar letra", com três tamanhos lembrados no aparelho | `src/components/AumentarLetra.tsx` | `e2e/paciente.spec.ts` |
 | Botões com pelo menos 56 px de altura, sempre com texto | `src/components/Botao.tsx` | `esperarBotoesGrandes` em `e2e/apoio.ts` |
 | Navegação fixa de quatro itens | `src/components/NavPaciente.tsx` | `e2e/paciente.spec.ts` |
-| Uma ação principal por tela, confirmação em página própria, sem pop-up | `src/app/(paciente)/inicio/nao-vou/`, `inicio/sair/` | `e2e/paciente.spec.ts` |
+| Uma ação principal por tela, confirmação em página própria, sem pop-up | `src/app/(paciente)/inicio/nao-vou/`, `inicio/sair/`, `src/app/(equipe)/admin/agenda/suspender/confirmar/`, `admin/agenda/suspensoes/[id]/reabrir/` | `e2e/paciente.spec.ts`, `e2e/suspensao.spec.ts` |
+| Recado da consulta cancelada por suspensão no Início, com "Ligar para a clínica" (sem um segundo botão igual na tela) | `src/app/(paciente)/inicio/page.tsx` | `e2e/suspensao.spec.ts` |
+| Telas da equipe usáveis no celular da recepção: tabelas viram cartões | `.tabela-empilhada` em `src/app/globals.css` | `esperarTabelasSemRolagem` em `e2e/apoio.ts` |
 | Data por extenso ("Quinta-feira, 20 de novembro, às 14h") | `formatDataPorExtenso` em `src/lib/datas.ts` | `datas.test.ts` |
 | Campo de celular com máscara e teclado numérico | `src/components/CampoTelefone.tsx` | `e2e/entrada.spec.ts` |
 | Nenhuma tela mais larga que 360 px | — | `esperarSemRolagemLateral` em `e2e/apoio.ts` |
@@ -108,3 +110,6 @@ O histórico não é prontuário: não há campo para anotação clínica.
 ## O que ainda falta para o uso real
 
 - **Segundo fator para a equipe.** Só existe o ponto de extensão (`secondFactorRequired` em `loginEquipe.ts`).
+- **Suspender vários dias de uma vez (recesso).** Por enquanto, uma suspensão por dia.
+- **Atalhos Manhã, Tarde e Noite na suspensão.** Dependem dos horários que a clínica vai informar; entram em `ATALHOS_DE_HORARIO` (`src/features/suspensao/regras.ts`).
+- **Decisões pendentes do dono do projeto** (seção 15 do spec de 2026-11-27): como o e2e prova "Precisa ligar" (hoje os avisos são montados no banco pelo cenário) e se uma série que atravessa uma suspensão deve pular as datas (hoje é recusada inteira).
