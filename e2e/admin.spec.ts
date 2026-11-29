@@ -87,7 +87,7 @@ async function cadastrar(page: Page, paciente: NovoPaciente): Promise<void> {
 }
 
 test.describe("painel do admin", () => {
-  test("lista logo abaixo do título e abre o cadastro pelo botão Novo paciente", async ({ page }) => {
+  test("lista sem o formulário e abre o cadastro pelo botão Novo paciente", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/pacientes");
     await expect(page.getByLabel("Nome completo")).toHaveCount(0);
@@ -147,6 +147,7 @@ test.describe("painel do admin", () => {
     }
 
     await page.getByRole("button", { name: "Tirar o responsável 2" }).click();
+    await expect(page.getByLabel("Nome do responsável 2")).toBeFocused();
     await expect(page.getByLabel("Nome do responsável 2")).toHaveValue("Cida Campos");
     await expect(page.getByLabel("Celular do responsável 2")).toHaveValue("(62) 90000-0202");
     await expect(page.getByLabel(/^Nome do responsável \d$/)).toHaveCount(2);
@@ -160,6 +161,19 @@ test.describe("painel do admin", () => {
     await expect(page.getByText("Aurora Alves").first()).toBeVisible();
     await expect(page.getByText("Cida Campos").first()).toBeVisible();
     await expect(page.getByText("Beto Barros")).toHaveCount(0);
+    await expect(page.getByText("(62) 90000-0202").first()).toBeVisible();
+    await expect(page.getByText("(62) 90000-0201")).toHaveCount(0);
+  });
+
+  test("tirar a última linha leva o foco para a linha de cima", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes/novo");
+    await page.getByRole("button", { name: "Novo responsável" }).click();
+    await expect(page.getByLabel("Nome do responsável 2")).toBeFocused();
+
+    await page.getByRole("button", { name: "Tirar o responsável 2" }).click();
+
+    await expect(page.getByLabel("Nome do responsável 1")).toBeFocused();
   });
 
   test("cadastra paciente só com nome e celular", async ({ page }) => {
@@ -322,6 +336,24 @@ test.describe("painel do admin", () => {
     expect(Math.abs((await page.evaluate(() => window.scrollY)) - rolagem)).toBeLessThanOrEqual(1);
     await expect(campo).toBeFocused();
     await expect(page.getByRole("button", { name: "Procurar" })).toHaveCount(0);
+  });
+
+  test("o menu Pacientes limpa a busca e o filtro", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes");
+    const campo = page.getByLabel("Procurar pelo nome");
+    const semLembretes = page.getByLabel("Só quem não ativou os lembretes");
+    await campo.pressSequentially("antonia");
+    await page.waitForURL(/busca=antonia/);
+    await semLembretes.check();
+    await page.waitForURL(/semLembretes=1/);
+
+    await page.getByRole("navigation", { name: "Menu da equipe" }).getByRole("link", { name: "Pacientes" }).click();
+
+    await page.waitForURL(/\/admin\/pacientes$/);
+    await expect(linhaDe(page, "Maria das Dores Silva")).toBeVisible();
+    await expect(campo).toHaveValue("");
+    await expect(semLembretes).not.toBeChecked();
   });
 
   test("responde igual ao código errado, tenha o número código da clínica ou não", async ({ page, browser }) => {

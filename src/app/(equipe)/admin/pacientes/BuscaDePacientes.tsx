@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useTransition, type SubmitEvent } from "react";
 import { CLASSES_CAMPO } from "@/components/Campo";
 
 const ESPERA_DA_DIGITACAO_MS = 300;
@@ -10,13 +10,23 @@ export function BuscaDePacientes({ busca, soSemLembretes }: { busca: string; soS
   const router = useRouter();
   const [procurando, iniciarTransicao] = useTransition();
   const formulario = useRef<HTMLFormElement>(null);
+  const campoDaBusca = useRef<HTMLInputElement>(null);
+  const caixaSemLembretes = useRef<HTMLInputElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(temporizador.current), []);
 
+  // A URL também muda por fora (o menu "Pacientes" abre a lista sem filtro); quem está digitando não perde o texto.
+  useEffect(() => {
+    const campo = campoDaBusca.current;
+    if (campo && document.activeElement !== campo) campo.value = busca;
+    if (caixaSemLembretes.current) caixaSemLembretes.current.checked = soSemLembretes;
+  }, [busca, soSemLembretes]);
+
   function navegar(): void {
     clearTimeout(temporizador.current);
-    const dados = new FormData(formulario.current ?? undefined);
+    if (!formulario.current) return;
+    const dados = new FormData(formulario.current);
     const texto = String(dados.get("busca") ?? "").trim();
     const consulta = new URLSearchParams();
     if (texto) consulta.set("busca", texto);
@@ -26,7 +36,7 @@ export function BuscaDePacientes({ busca, soSemLembretes }: { busca: string; soS
     iniciarTransicao(() => router.replace(url, { scroll: false }));
   }
 
-  function aoEnviar(evento: FormEvent<HTMLFormElement>): void {
+  function aoEnviar(evento: SubmitEvent<HTMLFormElement>): void {
     evento.preventDefault();
     navegar();
   }
@@ -43,6 +53,7 @@ export function BuscaDePacientes({ busca, soSemLembretes }: { busca: string; soS
           Procurar pelo nome
         </label>
         <input
+          ref={campoDaBusca}
           id="busca"
           name="busca"
           defaultValue={busca}
@@ -52,6 +63,7 @@ export function BuscaDePacientes({ busca, soSemLembretes }: { busca: string; soS
       </div>
       <label className="flex min-h-11 items-center gap-2 font-bold">
         <input
+          ref={caixaSemLembretes}
           type="checkbox"
           name="semLembretes"
           value="1"

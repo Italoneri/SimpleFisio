@@ -15,7 +15,8 @@ import {
 } from "@/features/pacientes/actions";
 import { buscarPaciente, lembretesAtivadosEm } from "@/features/pacientes/cadastro";
 import { AJUDA_DOS_LEMBRETES, SituacaoDosLembretes } from "@/components/SituacaoDosLembretes";
-import { listarResponsaveis, MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
+import { MAX_RESPONSAVEIS } from "@/features/pacientes/limiteDeResponsaveis";
+import { listarResponsaveis } from "@/features/pacientes/responsaveis";
 import { formatDiaEHora } from "@/lib/datas";
 import { formatPhoneDisplay } from "@/lib/telefone";
 
@@ -124,7 +125,7 @@ function CodigosDeEntrada({ patientId, ativo, phone, responsaveis }: Contatos) {
       </h2>
       <p>
         O paciente tem um código só dele. Os responsáveis usam um código só, o mesmo para todos. Quem tem outro
-        cadastro na clínica recebe um código só dele. Cada pessoa digita o próprio celular no aplicativo e depois o
+        cadastro na clínica recebe um código só dele(a). Cada pessoa digita o próprio celular no aplicativo e depois o
         código. O código vale por 24 horas e só pode ser usado uma vez em cada celular. Não dá para ver de novo um
         código já gerado: se alguém perdeu, gere outro. Gerar outro não desconecta quem já entrou.
       </p>
@@ -192,7 +193,10 @@ function Responsaveis({ patientId, responsaveis }: { patientId: string; responsa
       {responsaveis.length < MAX_RESPONSAVEIS ? (
         <div className="flex flex-col gap-3 border-t-2 border-borda pt-4">
           <h3 className="font-bold">Adicionar responsável</h3>
-          <p>Ao adicionar, aparece um novo código dos responsáveis, que vale para todos eles.</p>
+          <p>
+            Ao adicionar, aparece um novo código dos responsáveis, que vale para todos eles. Quem tem outro cadastro na
+            clínica recebe um código só dele(a).
+          </p>
           <FormularioDeAcao acao={adicionarResponsavelAction} rotuloDoBotao="Adicionar responsável" rotuloEnviando="Adicionando…">
             <input type="hidden" name="id" value={patientId} />
             <Campo name="nome" id="novo-responsavel-nome" rotulo="Nome do novo responsável" autoComplete="off" required />

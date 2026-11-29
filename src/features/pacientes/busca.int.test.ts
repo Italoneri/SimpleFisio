@@ -23,7 +23,10 @@ describe("busca de pacientes sem acento", () => {
     ["CONCEICAO", ["João Conceição"]],
     ["joão", ["João Conceição"]],
     ["100%", ["Ana 100% Feliz"]],
+    ["a%a", []],
     ["a_a", []],
+    ["\\", []],
+    ["  maria   da  ", ["Maria da Silva"]],
   ])("acha %j ignorando acento e maiúscula, sem curinga", async (busca, nomes) => {
     const { itens } = await listarPacientes({ pagina: 1, busca });
     expect(itens.map((p) => p.name)).toEqual(nomes);

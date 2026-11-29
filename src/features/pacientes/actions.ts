@@ -19,11 +19,11 @@ import {
   type ParaQuem,
 } from "./cadastro";
 import { anonimizarPaciente, encerrarSessoes, excluirPaciente } from "./lgpd";
+import { MAX_RESPONSAVEIS } from "./limiteDeResponsaveis";
 import {
   adicionarResponsavel,
   atualizarResponsavel,
   encerrarSessoesDoResponsavel,
-  MAX_RESPONSAVEIS,
   removerResponsavel,
   type CodigosDosResponsaveis,
   type CodigoSeparado,
@@ -211,14 +211,15 @@ const ERRO_DE_CODIGO: Record<ErroDeCodigo, string> = {
   inativo: "Este paciente está inativo e não pode receber código.",
 };
 
-function lerParaQuem(formData: FormData): ParaQuem {
-  return texto(formData, "para") === "responsaveis" ? "responsaveis" : "paciente";
-}
+const paraQuem = z.enum(["paciente", "responsaveis"]) satisfies z.ZodType<ParaQuem>;
 
 export async function gerarCodigoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
   const id = lerId(formData);
-  const resultado = await gerarCodigoDeAcesso(session, id, lerParaQuem(formData));
+  const para = paraQuem.safeParse(texto(formData, "para"));
+  if (!para.success) return { erro: "Não foi possível gerar o código. Atualize a página." };
+
+  const resultado = await gerarCodigoDeAcesso(session, id, para.data);
   if (!resultado.ok) return { erro: ERRO_DE_CODIGO[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);

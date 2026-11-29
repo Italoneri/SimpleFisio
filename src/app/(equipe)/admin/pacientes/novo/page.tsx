@@ -17,7 +17,8 @@ export default async function PaginaNovoPaciente() {
       <h1 className="text-2xl font-bold">Novo paciente</h1>
       <p>
         Guardamos apenas o nome e o celular. O paciente entra no aplicativo com este número. Ao cadastrar, aparecem
-        os códigos de entrada: um do paciente e um dos responsáveis, o mesmo para todos eles.
+        os códigos de entrada: um do paciente e um dos responsáveis, o mesmo para todos eles. Quem tem outro cadastro
+        na clínica recebe um código só dele(a).
       </p>
       <FormularioDeAcao acao={criarPacienteAction} rotuloDoBotao="Cadastrar" rotuloEnviando="Cadastrando…" limparAoConcluir>
         <Campo name="nome" rotulo="Nome completo" autoComplete="off" required />

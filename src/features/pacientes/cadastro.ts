@@ -6,12 +6,13 @@ import type { Prisma } from "@/generated/prisma/client";
 import { escaparParaLike } from "@/lib/busca";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
+import { MAX_RESPONSAVEIS } from "./limiteDeResponsaveis";
 import {
   emitirCodigosDosResponsaveis,
   encerrarSessoesDeQuemAlcancaOutros,
   marcarSessoesEncerradas,
-  MAX_RESPONSAVEIS,
   retirarAcessoDoNumero,
+  travarVinculos,
   validadeDosCodigos,
   validarContatos,
   type CodigosDosResponsaveis,
@@ -57,6 +58,7 @@ export async function criarPaciente(
   if (erro) return err(erro);
 
   const criado = await db.$transaction(async (tx) => {
+    await travarVinculos(tx);
     const criadoNoBanco = await tx.patient.create({
       data: { name: dados.name, phone: dados.phone, guardians: { create: dados.responsaveis } },
       select: { id: true },
@@ -135,6 +137,7 @@ export async function gerarCodigoDeAcesso(
   if (!paciente.active) return err("inativo");
 
   return db.$transaction(async (tx) => {
+    await travarVinculos(tx);
     const emissao = await EMISSAO_PARA[para](tx, patientId, deps.agora ?? new Date());
     if (!emissao) return err("nao_encontrado");
 
@@ -169,6 +172,7 @@ export async function atualizarPaciente(
   const antigo = atual.phone;
   const novo = telefoneMudou ? dados.phone : null;
   await db.$transaction(async (tx) => {
+    await travarVinculos(tx);
     await tx.patient.update({ where: { id }, data: { name: dados.name, phone: dados.phone } });
     // O número antigo perde o acesso a este paciente; quem divide esse número continua com o dele.
     if (telefoneMudou && antigo) await retirarAcessoDoNumero(tx, id, antigo, agora);
@@ -198,15 +202,16 @@ const INSCRICAO_MAIS_RECENTE = {
   select: { createdAt: true },
 } as const satisfies Prisma.Patient$pushSubscriptionsArgs;
 
-/** Teto de nomes que uma busca devolve; uma clínica não chega perto disso. */
+/** Teto de nomes da busca da lista e do campo da agenda; uma clínica não chega perto disso. */
 export const LIMITE_DA_BUSCA = 1000;
 
 /** O unaccent roda no banco para não guardarmos uma cópia do nome sem acento (LGPD). */
 async function idsComNome(busca: string): Promise<string[]> {
-  const padrao = `%${escaparParaLike(busca.trim())}%`;
+  const padrao = `%${escaparParaLike(busca.trim().replace(/\s+/g, " "))}%`;
   const linhas = await db.$queryRaw<{ id: string }[]>`
     SELECT id FROM "Patient"
     WHERE "anonymizedAt" IS NULL AND unaccent(name) ILIKE unaccent(${padrao}::text) ESCAPE '\\'
+    ORDER BY name
     LIMIT ${LIMITE_DA_BUSCA}`;
   return linhas.map((l) => l.id);
 }
@@ -262,7 +267,7 @@ export async function pacientesParaAgendar(): Promise<{ id: string; name: string
     where: { active: true, anonymizedAt: null },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
-    take: 1000,
+    take: LIMITE_DA_BUSCA,
   });
   return pacientes.flatMap(({ id, name }) => (name === null ? [] : [{ id, name }]));
 }

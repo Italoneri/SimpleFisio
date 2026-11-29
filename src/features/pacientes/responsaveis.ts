@@ -14,8 +14,6 @@ import { err, ok, type Result } from "@/lib/result";
 // Responsáveis: familiar ou cuidador que vê as consultas do paciente e recebe os avisos dele.
 // Do responsável guardamos só nome e celular (RNF01).
 
-export { MAX_RESPONSAVEIS };
-
 export type DadosDoResponsavel = { name: string; phone: string };
 
 /** Regras de contato do paciente, valem no cadastro, na edição e ao remover um responsável. */
@@ -62,6 +60,19 @@ export async function retirarAcessoDoNumero(
 
   const aparelhos = await tx.pushSubscription.deleteMany({ where: { patientId, viaPhone: phone } });
   return { sessoes: sessoes.count, aparelhos: aparelhos.count };
+}
+
+/** Chave fixa da trava dos vínculos e dos códigos (pg_advisory_xact_lock). */
+const CHAVE_DOS_VINCULOS = 4_242_002;
+
+/**
+ * Enfileira, até o fim da transação, quem liga números a pacientes ou emite códigos. Sem a trava,
+ * duas gravações ao mesmo tempo classificariam o mesmo número sem ver o vínculo da outra, e um
+ * número que já alcança outro paciente poderia receber o código compartilhado.
+ */
+export async function travarVinculos(tx: Tx): Promise<void> {
+  // O ::text existe porque o Prisma não sabe ler o retorno void da função.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CHAVE_DOS_VINCULOS}::bigint)::text`;
 }
 
 /**
@@ -117,12 +128,8 @@ async function classificar(
   patientId: string,
   responsaveis: readonly DadosDoResponsavel[],
 ): Promise<ResponsavelClassificado[]> {
-  const classificados: ResponsavelClassificado[] = [];
-  for (const responsavel of responsaveis) {
-    const outros = await pacientesDoTelefone(responsavel.phone, { tx, exceto: patientId });
-    classificados.push({ ...responsavel, temOutroCadastro: outros.length > 0 });
-  }
-  return classificados;
+  const alcancamOutros = await numerosQueAlcancamOutros(tx, patientId, responsaveis.map((r) => r.phone));
+  return responsaveis.map((responsavel) => ({ ...responsavel, temOutroCadastro: alcancamOutros.has(responsavel.phone) }));
 }
 
 /**
@@ -195,6 +202,7 @@ export async function adicionarResponsavel(
   if (actor.role !== "ADMIN") return err("proibido");
 
   return db.$transaction(async (tx) => {
+    await travarVinculos(tx);
     const paciente = await pacienteComResponsaveis(tx, patientId);
     if (!paciente) return err("nao_encontrado");
     const erro = validarContatos(paciente.phone, [...paciente.guardians, dados]);
@@ -225,6 +233,7 @@ export async function atualizarResponsavel(
   if (actor.role !== "ADMIN") return err("proibido");
 
   return db.$transaction(async (tx) => {
+    await travarVinculos(tx);
     const paciente = await pacienteComResponsaveis(tx, patientId);
     const atual = paciente?.guardians.find((g) => g.id === guardianId);
     if (!paciente || !atual) return err("nao_encontrado");

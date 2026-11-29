@@ -112,6 +112,13 @@ describe("responsáveis", () => {
       expect(await retratoDasSessoes()).toEqual(antes);
     });
 
+    it("o mesmo número ligado a dois pacientes ao mesmo tempo recebe um código só dele em um deles", async () => {
+      const [naMae, noTio] = await Promise.all([adicionar(mae), adicionar(tio)]);
+
+      const separados = [...naMae.codigos.separados, ...noTio.codigos.separados];
+      expect(separados).toMatchObject([{ nome: "Ana Filha" }]);
+    });
+
     it("aceita até 3 responsáveis", async () => {
       for (const n of ["1", "2", "3"]) await adicionar(mae, `+556290000005${n}`, `R${n}`);
 
