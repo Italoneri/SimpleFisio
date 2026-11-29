@@ -3,6 +3,7 @@ import { registrarAuditoria } from "@/features/auditoria/registrar";
 import { issueClinicCode, type CodigoEmitido } from "@/features/auth/otp";
 import { db, type Tx } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
+import { escaparParaLike } from "@/lib/busca";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
 import { retirarAcessoDoNumero, validarContatos, type DadosDoResponsavel, type ErroDeContato } from "./responsaveis";
@@ -155,6 +156,19 @@ const INSCRICAO_MAIS_RECENTE = {
   select: { createdAt: true },
 } as const satisfies Prisma.Patient$pushSubscriptionsArgs;
 
+/** Teto de nomes que uma busca devolve; uma clínica não chega perto disso. */
+export const LIMITE_DA_BUSCA = 1000;
+
+/** O unaccent roda no banco para não guardarmos uma cópia do nome sem acento (LGPD). */
+async function idsComNome(busca: string): Promise<string[]> {
+  const padrao = `%${escaparParaLike(busca.trim())}%`;
+  const linhas = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Patient"
+    WHERE "anonymizedAt" IS NULL AND unaccent(name) ILIKE unaccent(${padrao}::text) ESCAPE '\\'
+    LIMIT ${LIMITE_DA_BUSCA}`;
+  return linhas.map((l) => l.id);
+}
+
 /**
  * "Ativado" é o paciente ter alguma inscrição de push, inclusive as que chegaram pelo celular de
  * um responsável. A inscrição só some quando um envio falha (aplicativo desinstalado, permissão
@@ -163,7 +177,7 @@ const INSCRICAO_MAIS_RECENTE = {
 export async function listarPacientes(filtro: FiltroDePacientes) {
   const where = {
     anonymizedAt: null,
-    name: filtro.busca ? { contains: filtro.busca, mode: "insensitive" as const } : undefined,
+    id: filtro.busca ? { in: await idsComNome(filtro.busca) } : undefined,
     pushSubscriptions: filtro.soSemLembretes ? { none: {} } : undefined,
   } satisfies Prisma.PatientWhereInput;
   const [linhas, total] = await Promise.all([
