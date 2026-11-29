@@ -184,12 +184,12 @@ A etapa 1 vem antes da 2 e da 5 porque as duas usam a mesma regra de busca. A et
 
 ## 9. Critérios de aceite
 
-- [ ] Em `/admin/pacientes`, a lista aparece logo abaixo do título, e "Novo paciente" abre a página de cadastro.
-- [ ] O cadastro começa com 1 responsável, "Novo responsável" acrescenta até 3, e dá para tirar uma linha acrescentada por engano.
-- [ ] Digitar na busca filtra sozinho em menos de cerca de 1 s, sem recarregar a página nem voltar para o topo, e "joao" acha "João".
-- [ ] O cadastro com responsáveis mostra 2 códigos (ou mais, se alguém tiver outro cadastro): o do paciente e o dos responsáveis.
-- [ ] A ficha do paciente tem "Gerar novo código do paciente" e "Gerar novo código dos responsáveis".
-- [ ] Gerar um código novo não desconecta ninguém, e adicionar um responsável só desconecta o número dele quando esse número passa a alcançar outro paciente (há teste cobrindo isso).
-- [ ] Em "Nova consulta", digitar parte do nome, sem acento, acha o paciente, e dá para escolher só pelo teclado.
-- [ ] Os tempos de navegação no build de produção estão medidos antes e depois, e as páginas mostram um estado de carregamento.
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e` passam.
+- [x] Em `/admin/pacientes`, a lista aparece logo abaixo do título, e "Novo paciente" abre a página de cadastro.
+- [x] O cadastro começa com 1 responsável, "Novo responsável" acrescenta até 3, e dá para tirar uma linha acrescentada por engano.
+- [x] Digitar na busca filtra sozinho em menos de cerca de 1 s, sem recarregar a página nem voltar para o topo, e "joao" acha "João".
+- [x] O cadastro com responsáveis mostra 2 códigos (ou mais, se alguém tiver outro cadastro): o do paciente e o dos responsáveis.
+- [x] A ficha do paciente tem "Gerar novo código do paciente" e "Gerar novo código dos responsáveis".
+- [x] Gerar um código novo não desconecta ninguém, e adicionar um responsável só desconecta o número dele quando esse número passa a alcançar outro paciente (há teste cobrindo isso).
+- [x] Em "Nova consulta", digitar parte do nome, sem acento, acha o paciente, e dá para escolher só pelo teclado.
+- [x] Os tempos de navegação no build de produção estão medidos antes e depois, e as páginas mostram um estado de carregamento.
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e` passam.

@@ -80,8 +80,8 @@ Situações que o spec implica, que nenhum teste "natural" cobre e que mais pode
 
 ### Task 0: branch e plano
 
-- [ ] **Passo 1:** `git switch -c feat/ajustes-usabilidade` (a partir de `feat/ajustes-clinica`).
-- [ ] **Passo 2:** commit deste plano: `git add docs/superpowers/plans/2026-11-28-ajustes-de-usabilidade.md && git commit -m "docs: add plan for staff panel usability changes"`.
+- [x] **Passo 1:** `git switch -c feat/ajustes-usabilidade` (a partir de `feat/ajustes-clinica`).
+- [x] **Passo 2:** commit deste plano: `git add docs/superpowers/plans/2026-11-28-ajustes-de-usabilidade.md && git commit -m "docs: add plan for staff panel usability changes"`.
 
 ---
 
@@ -96,7 +96,7 @@ Situações que o spec implica, que nenhum teste "natural" cobre e que mais pode
 **Interfaces:**
 - Produz: `normalizarParaBusca(texto: string): string`, `sugestoesPorNome<T extends { name: string }>(itens: readonly T[], termo: string, limite: number): { itens: T[]; temMais: boolean }`, `escaparParaLike(texto: string): string`, todos em `src/lib/busca.ts`. Também `LIMITE_DA_BUSCA = 1000` em `cadastro.ts`.
 
-- [ ] **Passo 1: escrever o teste unitário table-driven** em `src/lib/busca.test.ts`:
+- [x] **Passo 1: escrever o teste unitário table-driven** em `src/lib/busca.test.ts`:
 
 ```ts
 it.each([
@@ -118,11 +118,11 @@ it.each([["100%", "100\\%"], ["a_b", "a\\_b"], ["c\\d", "c\\\\d"], ["maria", "ma
   "escapa %j para LIKE", (entrada, esperado) => expect(escaparParaLike(entrada)).toBe(esperado));
 ```
 
-- [ ] **Passo 2:** `pnpm test src/lib/busca.test.ts` → FALHA (módulo não existe).
-- [ ] **Passo 3: implementar `src/lib/busca.ts`.** `normalizarParaBusca`: `normalize("NFD")`, remover `\p{Diacritic}` (regex `/\p{Diacritic}/gu`), `toLowerCase()`, trocar `\s+` por um espaço, `trim()`. `sugestoesPorNome`: filtra com `normalizarParaBusca(item.name).includes(normalizarParaBusca(termo))`, mantém a ordem recebida, corta em `limite`. `escaparParaLike`: prefixa `\`, `%` e `_` com `\`.
-- [ ] **Passo 4:** `pnpm test src/lib/busca.test.ts` → PASSA.
-- [ ] **Passo 5: migration** `20261128130000_unaccent/migration.sql` com uma linha: `CREATE EXTENSION IF NOT EXISTS unaccent;`. A imagem `postgres:17-alpine` (`docker-compose.yml` e `deploy/oracle/compose.yml`) traz a extensão, e Neon e Supabase também. Rodar `pnpm db:deploy && pnpm db:test:prepare`.
-- [ ] **Passo 6: escrever o teste de integração** `src/features/pacientes/busca.int.test.ts` (com `resetDb`, `criarPaciente` de `@/test/db`). Pacientes: "João Conceição", "Maria da Silva", "Ana 100% Feliz", "Ana Feliz", mais 25 "Paciente Silva {nn}" para paginar.
+- [x] **Passo 2:** `pnpm test src/lib/busca.test.ts` → FALHA (módulo não existe).
+- [x] **Passo 3: implementar `src/lib/busca.ts`.** `normalizarParaBusca`: `normalize("NFD")`, remover `\p{Diacritic}` (regex `/\p{Diacritic}/gu`), `toLowerCase()`, trocar `\s+` por um espaço, `trim()`. `sugestoesPorNome`: filtra com `normalizarParaBusca(item.name).includes(normalizarParaBusca(termo))`, mantém a ordem recebida, corta em `limite`. `escaparParaLike`: prefixa `\`, `%` e `_` com `\`.
+- [x] **Passo 4:** `pnpm test src/lib/busca.test.ts` → PASSA.
+- [x] **Passo 5: migration** `20261128130000_unaccent/migration.sql` com uma linha: `CREATE EXTENSION IF NOT EXISTS unaccent;`. A imagem `postgres:17-alpine` (`docker-compose.yml` e `deploy/oracle/compose.yml`) traz a extensão, e Neon e Supabase também. Rodar `pnpm db:deploy && pnpm db:test:prepare`.
+- [x] **Passo 6: escrever o teste de integração** `src/features/pacientes/busca.int.test.ts` (com `resetDb`, `criarPaciente` de `@/test/db`). Pacientes: "João Conceição", "Maria da Silva", "Ana 100% Feliz", "Ana Feliz", mais 25 "Paciente Silva {nn}" para paginar.
 
 ```ts
 it.each([
@@ -143,8 +143,8 @@ it("não acha paciente anonimizado", async () => { /* anonimiza "João Conceiç�
 it("combina a busca com 'só sem lembretes'", async () => { /* inscrição de push para "Maria da Silva"; busca "silva" + soSemLembretes → sem Maria */ });
 ```
 
-- [ ] **Passo 7:** `pnpm test src/features/pacientes/busca.int.test.ts` → FALHA (`joao` não acha "João").
-- [ ] **Passo 8: mudar `listarPacientes`.** Com `busca`, primeiro busca os ids:
+- [x] **Passo 7:** `pnpm test src/features/pacientes/busca.int.test.ts` → FALHA (`joao` não acha "João").
+- [x] **Passo 8: mudar `listarPacientes`.** Com `busca`, primeiro busca os ids:
 
 ```ts
 async function idsComNome(busca: string): Promise<string[]> {
@@ -158,8 +158,8 @@ async function idsComNome(busca: string): Promise<string[]> {
 ```
 
 No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await idsComNome(busca) } : undefined`. Ordem, paginação, `count` e `select` ficam como estão. Nunca interpolar a busca fora do template parametrizado.
-- [ ] **Passo 9:** `pnpm test` → PASSA. `pnpm lint && pnpm typecheck`.
-- [ ] **Passo 10:** commit `feat: search patients ignoring accents`.
+- [x] **Passo 9:** `pnpm test` → PASSA. `pnpm lint && pnpm typecheck`.
+- [x] **Passo 10:** commit `feat: search patients ignoring accents`.
 
 ---
 
@@ -173,7 +173,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 **Interfaces:**
 - Produz: `BuscaDePacientes({ busca, soSemLembretes }: { busca: string; soSemLembretes: boolean })`.
 
-- [ ] **Passo 1: escrever o e2e** em `e2e/admin.spec.ts`, `test("filtra enquanto digita, sem recarregar nem voltar para o topo")`:
+- [x] **Passo 1: escrever o e2e** em `e2e/admin.spec.ts`, `test("filtra enquanto digita, sem recarregar nem voltar para o topo")`:
   - `page.setViewportSize({ width: 390, height: 500 })`, entra como admin e vai a `/admin/pacientes`;
   - `await page.evaluate(() => { (window as Window & { semRecarregar?: boolean }).semRecarregar = true; })`;
   - rola até o campo (`page.getByLabel("Procurar pelo nome").scrollIntoViewIfNeeded()`) e lê `scrollY` (precisa ser `> 0`);
@@ -181,9 +181,9 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
   - espera `page.waitForURL(/busca=antonia/)`, `linhaDe(page, "Maria das Dores Silva")` com `toHaveCount(0)` e "Antônia Pereira" visível;
   - confere `window.semRecarregar === true`, o mesmo `scrollY` (tolerância de 1px) e o foco ainda no campo (`toBeFocused()`);
   - `page.getByRole("button", { name: "Procurar" })` com `toHaveCount(0)`.
-- [ ] **Passo 2: adaptar o teste dos lembretes:** tira o clique em "Procurar". Marcar a caixa já leva a `semLembretes=1`.
-- [ ] **Passo 3:** `pnpm test:e2e e2e/admin.spec.ts -g "filtra enquanto digita"` → FALHA.
-- [ ] **Passo 4: implementar `BuscaDePacientes`.**
+- [x] **Passo 2: adaptar o teste dos lembretes:** tira o clique em "Procurar". Marcar a caixa já leva a `semLembretes=1`.
+- [x] **Passo 3:** `pnpm test:e2e e2e/admin.spec.ts -g "filtra enquanto digita"` → FALHA.
+- [x] **Passo 4: implementar `BuscaDePacientes`.**
   - `<form method="get" action="/admin/pacientes">` por baixo (sem JavaScript, Enter envia).
   - O campo `busca` não é controlado (`defaultValue`). A caixa `semLembretes` tem `value="1"`.
   - `onSubmit` faz `preventDefault` e navega na hora.
@@ -192,9 +192,9 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
   - `<p aria-live="polite">` sempre no DOM, com `Procurando…` quando `isPending`, e vazio quando parado.
   - Valores iniciais vêm das props, lidas pela página. Sem `useSearchParams`, então não precisa de Suspense.
   - Mesmo rótulo, `id="busca"` e classes do formulário de hoje.
-- [ ] **Passo 5:** na página, troca o `<form>` das linhas 74 a 93 por `<BuscaDePacientes busca={busca ?? ""} soSemLembretes={soSemLembretes} />`.
-- [ ] **Passo 6:** `pnpm test:e2e e2e/admin.spec.ts` → PASSA (incluindo o axe em `/admin/pacientes`).
-- [ ] **Passo 7:** `pnpm lint && pnpm typecheck && pnpm test`, depois commit `feat: filter patients as you type`.
+- [x] **Passo 5:** na página, troca o `<form>` das linhas 74 a 93 por `<BuscaDePacientes busca={busca ?? ""} soSemLembretes={soSemLembretes} />`.
+- [x] **Passo 6:** `pnpm test:e2e e2e/admin.spec.ts` → PASSA (incluindo o axe em `/admin/pacientes`).
+- [x] **Passo 7:** `pnpm lint && pnpm typecheck && pnpm test`, depois commit `feat: filter patients as you type`.
 
 ---
 
@@ -212,24 +212,24 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 - Consome: `MAX_RESPONSAVEIS` (`src/features/pacientes/responsaveis.ts`), `criarPacienteAction`.
 - Produz: `ResponsaveisDoCadastro()`, sem props. Campos `responsavelNome{n}` e `responsavelTelefone{n}`, com n de 1 a N. Produz também `FormularioDeAcao` com `limparAoConcluir?: boolean` (padrão `false`).
 
-- [ ] **Passo 1: escrever os e2e** (helper `cadastrar(page, { nome, celular?, responsaveis: {nome, celular}[] })`, que abre `/admin/pacientes`, clica no link "Novo paciente", clica "Novo responsável" `responsaveis.length - 1` vezes e preenche):
+- [x] **Passo 1: escrever os e2e** (helper `cadastrar(page, { nome, celular?, responsaveis: {nome, celular}[] })`, que abre `/admin/pacientes`, clica no link "Novo paciente", clica "Novo responsável" `responsaveis.length - 1` vezes e preenche):
   - `test("lista logo abaixo do título e abre o cadastro pelo botão Novo paciente")`: em `/admin/pacientes`, nenhum `getByLabel("Nome completo")`. O link "Novo paciente" leva a `/admin/pacientes/novo`. O axe passa nas duas.
   - `test.each([0, 1, 2])("cadastra paciente com %i responsável(is)")`: espera o `status` "{nome} foi cadastrado(a)". O formulário volta vazio: `Nome completo` com `toHaveValue("")` e uma linha só de responsável. A lista em `/admin/pacientes` mostra o paciente e "{n} responsável(is)".
   - `test("Novo responsável some na terceira linha")`: dois cliques → `getByRole("button", { name: "Novo responsável" })` com `toHaveCount(0)`. O foco está em "Nome do responsável 3" logo depois do segundo clique.
   - `test("tirar a linha do meio mantém as outras")` (Foco de revisão 3): preenche três linhas (A, B, C) e clica "Tirar o responsável 2". Agora "Nome do responsável 2" tem o valor de C. Cadastra, abre a ficha e confere A e C, sem B.
   - Os três testes atuais de cadastro mudam só a navegação, porque os textos dos avisos mudam na Tarefa 4.
-- [ ] **Passo 2:** `pnpm test:e2e e2e/admin.spec.ts` → FALHA.
-- [ ] **Passo 3: `FormularioDeAcao` com `limparAoConcluir`.** `const [versao, setVersao] = useState(0)`. A action passada a `useActionState` é um wrapper: espera `acao(anterior, formData)` e, se `limparAoConcluir && resultado.aviso`, faz `setVersao((v) => v + 1)`. Os `children` ficam num `<div key={versao} className="contents">`. `MensagemFormulario` fica fora dele. Sem a prop, nada muda.
-- [ ] **Passo 4: `ResponsaveisDoCadastro`.**
+- [x] **Passo 2:** `pnpm test:e2e e2e/admin.spec.ts` → FALHA.
+- [x] **Passo 3: `FormularioDeAcao` com `limparAoConcluir`.** `const [versao, setVersao] = useState(0)`. A action passada a `useActionState` é um wrapper: espera `acao(anterior, formData)` e, se `limparAoConcluir && resultado.aviso`, faz `setVersao((v) => v + 1)`. Os `children` ficam num `<div key={versao} className="contents">`. `MensagemFormulario` fica fora dele. Sem a prop, nada muda.
+- [x] **Passo 4: `ResponsaveisDoCadastro`.**
   - Estado `linhas: number[]` (ids estáveis de um contador em `useRef`), começando em `[0]`.
   - Renderiza o `fieldset` e a explicação de hoje (linhas 50 a 55 da página atual). Cada linha `i` tem `key={id}`, `Campo name={`responsavelNome${i + 1}`} rotulo={`Nome do responsável ${i + 1}`}` e `CampoTelefone` igual. A partir de `i ≥ 1`, um `<button type="button">Tirar o responsável {i + 1}</button>` (`classesBotaoPequeno("secundario")`).
   - "Novo responsável" (`type="button"`) aparece enquanto `linhas.length < MAX_RESPONSAVEIS`.
   - Foco: ref no input de nome da última linha, aplicado num `useEffect` quando `linhas.length` cresce (não no primeiro render).
-- [ ] **Passo 5: página `novo`.** `requireStaff(["ADMIN"])`, `metadata.title = "Novo paciente"`, `h1` "Novo paciente", explicação de hoje (linhas 44 a 45), `FormularioDeAcao acao={criarPacienteAction} limparAoConcluir` com `Campo nome`, `CampoTelefone` (mesmo rótulo de hoje) e `<ResponsaveisDoCadastro />`. Link "Voltar para pacientes" com a classe do link de `agenda/nova`.
-- [ ] **Passo 6: lista.** Tira `LINHAS_DE_RESPONSAVEL`, a seção "Cadastrar paciente" e os imports que sobrarem. O título vira `<div className="flex flex-wrap items-center justify-between gap-3">` com o `h1` e `<Link href="/admin/pacientes/novo" className={classesBotaoPequeno()}>Novo paciente</Link>`.
-- [ ] **Passo 7:** na action, `criarPacienteAction` continua com `revalidatePath("/admin/pacientes")`. Não precisa revalidar `novo`.
-- [ ] **Passo 8:** `pnpm test:e2e` → PASSA. `pnpm lint && pnpm typecheck && pnpm test`.
-- [ ] **Passo 9:** commit `feat: move patient sign-up to its own page`.
+- [x] **Passo 5: página `novo`.** `requireStaff(["ADMIN"])`, `metadata.title = "Novo paciente"`, `h1` "Novo paciente", explicação de hoje (linhas 44 a 45), `FormularioDeAcao acao={criarPacienteAction} limparAoConcluir` com `Campo nome`, `CampoTelefone` (mesmo rótulo de hoje) e `<ResponsaveisDoCadastro />`. Link "Voltar para pacientes" com a classe do link de `agenda/nova`.
+- [x] **Passo 6: lista.** Tira `LINHAS_DE_RESPONSAVEL`, a seção "Cadastrar paciente" e os imports que sobrarem. O título vira `<div className="flex flex-wrap items-center justify-between gap-3">` com o `h1` e `<Link href="/admin/pacientes/novo" className={classesBotaoPequeno()}>Novo paciente</Link>`.
+- [x] **Passo 7:** na action, `criarPacienteAction` continua com `revalidatePath("/admin/pacientes")`. Não precisa revalidar `novo`.
+- [x] **Passo 8:** `pnpm test:e2e` → PASSA. `pnpm lint && pnpm typecheck && pnpm test`.
+- [x] **Passo 9:** commit `feat: move patient sign-up to its own page`.
 
 ---
 
@@ -249,39 +249,39 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 - Produz em `cadastro.ts`: `type ParaQuem = "paciente" | "responsaveis"`; `type CodigosDoCadastro = { paciente: CodigoEmitido | null; responsaveis: CodigoEmitido | null }`; `criarPaciente(...): Promise<Result<{ id: string; codigos: CodigosDoCadastro }, ErroDePaciente>>`; `gerarCodigoDeAcesso(actor, patientId, para: ParaQuem = "paciente", deps)` com a mesma assinatura de retorno.
 - `adicionarResponsavel` continua com `{ guardianId, codigo: CodigoEmitido }`. Agora o código é o compartilhado: `issueSharedClinicCode(tx, { phones: [dados.phone, ...paciente.guardians.map((g) => g.phone)], agora })`. `atualizarResponsavel` continua com `{ codigo: CodigoEmitido | null }`. Com o celular mudado, chama `issueSharedClinicCode` com `[dados.phone, ...os outros]` **depois** de `retirarAcessoDoNumero` do número antigo.
 
-- [ ] **Passo 1: testes de `otp.int.test.ts`:**
+- [x] **Passo 1: testes de `otp.int.test.ts`:**
   - `it("emite o mesmo código para vários celulares, cada um usa uma vez")`: `issueSharedClinicCode` com 2 telefones → `verifyOtp` ok nos dois com o mesmo código, e a segunda tentativa no primeiro dá `expired`.
   - `it("emitir código não mexe em nenhuma sessão")`: cria 2 sessões (`createPatientSession`), tira um retrato de `db.session.findMany({ orderBy: { id: "asc" } })`, chama `issueClinicCode` e `issueSharedClinicCode` → o retrato fica igual (`toEqual`).
-- [ ] **Passo 2: testes de `cadastro.int.test.ts`.** Troca o helper `cadastrar` para devolver `codigos: CodigosDoCadastro`. Testes que mudam:
+- [x] **Passo 2: testes de `cadastro.int.test.ts`.** Troca o helper `cadastrar` para devolver `codigos: CodigosDoCadastro`. Testes que mudam:
   - `"gera um código para cada número cadastrado"` vira `it("com 2 responsáveis: um código do paciente e um só para os responsáveis")`. Cada celular de responsável entra com `codigos.responsaveis.code`, uma vez. O do paciente entra só com `codigos.paciente.code`. Os dois códigos existem e `expiresAt` é igual.
   - `it("o código dos responsáveis não entra pelo celular do paciente, e vice-versa")`: se os códigos forem diferentes, `verifyOtp(TELEFONE, responsaveis.code)` dá `invalid`, e o inverso também.
   - `"cadastra paciente sem celular próprio…"`: `codigos` igual a `{ paciente: null, responsaveis: expect.anything() }`. Novo caso: paciente sem responsáveis → `{ paciente: expect.anything(), responsaveis: null }`.
   - `"gera novo código para o número do responsável escolhido"` vira `it("gerar novo código dos responsáveis invalida o anterior de quem não entrou e não mexe nas sessões")`. Filha 1 entra (sessão criada pelo `createPatientSession` depois de `verifyOtp`). Retrato das sessões. `gerarCodigoDeAcesso(admin, id, "responsaveis")`. Filha 2 não entra com o código antigo e entra com o novo. Filha 1 entra com o novo. O retrato das sessões é igual ao de antes, e o código do paciente continua ativo (`clinicCodeStatus(TELEFONE)` não nulo).
   - `it("recusa 'responsaveis' para paciente sem responsáveis")` → `{ ok: false, error: "nao_encontrado" }`, sem novo `OtpChallenge` nem auditoria.
   - Auditoria de `gerar_codigo`: `details` igual a `{ para: "paciente", validoAte }` e `{ para: "responsaveis", validoAte, responsaveis: 2 }`, sem código nem telefone (como no teste atual). O teste de `paciente.criar` continua com `codigoValidoAte`.
-- [ ] **Passo 3: testes de `responsaveis.int.test.ts`:**
+- [x] **Passo 3: testes de `responsaveis.int.test.ts`:**
   - `"gera o código do número do responsável…"` vira `it("adicionar gera um código novo para todos os responsáveis")`. O código antigo da filha 1 (cadastro) deixa de valer, e o novo entra na filha 1 e no responsável novo.
   - `it("adicionar não desconecta quem já entrou")`: sessão da filha 1 antes, adiciona o responsável 2 → retrato das sessões igual.
   - `it("remover não gera código novo")`: 2 responsáveis com código pendente. Remove um, e o outro ainda entra com o código do cadastro. Sem `OtpChallenge` novo (`count` antes e depois).
   - `"trocar o celular do responsável…"` ganha o Foco de revisão 4: 3 responsáveis, o 2 e o 3 com sessão. Troca o celular do 1. O número antigo perde a sessão e o código, os 3 números atuais entram com o mesmo código novo (os que já entraram também podem usar, porque o desafio novo é deles), e as sessões do 2 e do 3 continuam.
-- [ ] **Passo 4:** `pnpm test` → FALHA (tipos e funções novas).
-- [ ] **Passo 5: implementar** `issueSharedClinicCode` e `emitirCodigoDosResponsaveis`, e depois:
+- [x] **Passo 4:** `pnpm test` → FALHA (tipos e funções novas).
+- [x] **Passo 5: implementar** `issueSharedClinicCode` e `emitirCodigoDosResponsaveis`, e depois:
   - `criarPaciente`: dentro da transação, `paciente = dados.phone ? await issueClinicCode(tx, { phone: dados.phone, agora }) : null` e `responsaveis = await emitirCodigoDosResponsaveis(tx, dados.responsaveis.map((r) => r.phone), agora)`, em sorteios separados. `codigoValidoAte` da auditoria = `(paciente ?? responsaveis)?.expiresAt.toISOString() ?? null`.
   - `gerarCodigoDeAcesso`: `"paciente"` continua como hoje, e `para` na auditoria vira `"paciente"`. `"responsaveis"` faz `tx.patientGuardian.findMany({ where: { patientId }, select: { phone: true }, take: MAX_RESPONSAVEIS })` e chama `emitirCodigoDosResponsaveis`. Se der `null`, devolve `err("nao_encontrado")`. Auditoria `{ para: "responsaveis", validoAte, responsaveis: n }`.
   - Tirar `CodigoDoNumero` e `telefoneDoCodigo`.
-- [ ] **Passo 6: avisos em `actions.ts`.** Trocar `avisoDosCodigos` por `avisoDoCadastro(codigos: CodigosDoCadastro): string`, que cobre as três linhas de cadastro da tabela de textos. Acrescentar `avisoDoCodigoDosResponsaveis(codigo: CodigoEmitido): string`, usado em `gerarCodigoAction` (quando `para === "responsaveis"`), `adicionarResponsavelAction` e `atualizarResponsavelAction`. `lerParaQuem` devolve `"responsaveis"` quando `texto(formData, "para") === "responsaveis"` e `"paciente"` nos outros casos. Escrever os textos exatamente como na tabela.
-- [ ] **Passo 7: ficha.** Troca `Numero`, `CodigoDoNumero` e `CodigosDeEntrada` por:
+- [x] **Passo 6: avisos em `actions.ts`.** Trocar `avisoDosCodigos` por `avisoDoCadastro(codigos: CodigosDoCadastro): string`, que cobre as três linhas de cadastro da tabela de textos. Acrescentar `avisoDoCodigoDosResponsaveis(codigo: CodigoEmitido): string`, usado em `gerarCodigoAction` (quando `para === "responsaveis"`), `adicionarResponsavelAction` e `atualizarResponsavelAction`. `lerParaQuem` devolve `"responsaveis"` quando `texto(formData, "para") === "responsaveis"` e `"paciente"` nos outros casos. Escrever os textos exatamente como na tabela.
+- [x] **Passo 7: ficha.** Troca `Numero`, `CodigoDoNumero` e `CodigosDeEntrada` por:
   - `CodigoDoPaciente({ patientId, phone })` (async): chama `clinicCodeStatus(phone)`. É um `div` com `h3`, os textos do bloco do paciente e um `FormularioDeAcao` com `para=paciente`. Só aparece se `paciente.phone`.
   - `CodigoDosResponsaveis({ patientId, responsaveis })` (async): faz `Promise.all(responsaveis.map((r) => clinicCodeStatus(r.phone)))`. Tem `h3`, `ul` com uma linha por responsável e um `FormularioDeAcao` com `para=responsaveis`. Só aparece se houver responsáveis.
   - `CodigosDeEntrada` mantém o `section aria-labelledby="codigo"` "Códigos de entrada", o texto novo e o "Paciente inativo não recebe código.". Troca também o texto de "Adicionar responsável" (linha 165) e, em `novo/page.tsx`, a explicação do cadastro.
-- [ ] **Passo 8: e2e.** `codigoDoAviso(page, rotulo: "Código de entrada" | "Código do paciente" | "Código dos responsáveis (o mesmo para todos)" | "Novo código dos responsáveis")` lê `new RegExp(`${escapar(rotulo)}: (\\d{3}) (\\d{3})\\.`)` do `status`. Mudanças:
+- [x] **Passo 8: e2e.** `codigoDoAviso(page, rotulo: "Código de entrada" | "Código do paciente" | "Código dos responsáveis (o mesmo para todos)" | "Novo código dos responsáveis")` lê `new RegExp(`${escapar(rotulo)}: (\\d{3}) (\\d{3})\\.`)` do `status`. Mudanças:
   - "cadastra paciente com responsável…" espera "Código dos responsáveis (o mesmo para todos):" e nenhum "Código do paciente".
   - Novo `test("cadastro com paciente e 2 responsáveis mostra dois códigos e os dois responsáveis entram com o mesmo")`, com dois contextos de navegador.
   - "responsável entra com o código do celular dele…" lê `"Novo código dos responsáveis"`.
   - "responde igual ao código errado…" e "gera novo código na página do paciente…" clicam em "Gerar novo código do paciente".
   - Novo `test("gera novo código dos responsáveis na ficha")`: na Antônia, adiciona um responsável, clica "Gerar novo código dos responsáveis" e espera o `status` com "Quem já entrou continua conectado". O axe passa.
-- [ ] **Passo 9:** `pnpm test && pnpm test:e2e` → PASSA (incluindo `e2e/entrada.spec.ts` inteiro). `pnpm lint && pnpm typecheck`.
-- [ ] **Passo 10:** commit `feat: share one login code among guardians`.
+- [x] **Passo 9:** `pnpm test && pnpm test:e2e` → PASSA (incluindo `e2e/entrada.spec.ts` inteiro). `pnpm lint && pnpm typecheck`.
+- [x] **Passo 10:** commit `feat: share one login code among guardians`.
 
 ---
 
@@ -298,12 +298,12 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 - Consome: `sugestoesPorNome` (Tarefa 1).
 - Produz: `pacientesParaAgendar(): Promise<{ id: string; name: string }[]>`, com o nome nulo filtrado por `flatMap`, sem `as`. Produz também `EscolherPaciente({ pacientes }: { pacientes: readonly { id: string; name: string }[] })` e `MAX_SUGESTOES = 50`, dentro do componente.
 
-- [ ] **Passo 1: e2e.** `preencherConsulta` passa a usar `page.getByRole("combobox", { name: "Paciente" }).fill(consulta.paciente)` e depois `press("Enter")`. Novos testes:
+- [x] **Passo 1: e2e.** `preencherConsulta` passa a usar `page.getByRole("combobox", { name: "Paciente" }).fill(consulta.paciente)` e depois `press("Enter")`. Novos testes:
   - `test("agenda escolhendo o paciente só pelo teclado, sem acento")`: `pressSequentially("antonia")`. A opção "Antônia Pereira" aparece com `aria-selected="true"`. Enter fecha a lista, e o campo mostra "Antônia Pereira". Preenche dia e hora, agenda e confere a linha na agenda. O axe passa com a lista aberta e fechada.
   - `test("acha por parte do nome e diz quando não há ninguém")`: "silva" → 2 opções (Maria e José). "xyz" → texto "Nenhum paciente com esse nome". ↓, ↑ e Esc fecham ou navegam (`aria-expanded`).
   - `test("recusa agendar sem escolher na lista")` (Foco de revisão 1 e 5): escolhe "Antônia Pereira", apaga uma letra, preenche dia e hora e clica Agendar → `alertaDoFormulario` "Escolha o paciente na lista.".
-- [ ] **Passo 2:** `pnpm test:e2e e2e/admin.spec.ts` → FALHA.
-- [ ] **Passo 3: implementar `EscolherPaciente`** (padrão APG "combobox with listbox popup", autoseleção da primeira opção):
+- [x] **Passo 2:** `pnpm test:e2e e2e/admin.spec.ts` → FALHA.
+- [x] **Passo 3: implementar `EscolherPaciente`** (padrão APG "combobox with listbox popup", autoseleção da primeira opção):
   - `label htmlFor="paciente"` "Paciente" (classes de `Campo`).
   - `<input id="paciente" role="combobox" aria-autocomplete="list" aria-expanded aria-controls="paciente-lista" aria-activedescendant={ativa ? `paciente-opcao-${ativa.id}` : undefined} autoComplete="off">`, sem `name`.
   - `<ul id="paciente-lista" role="listbox" aria-label="Pacientes">` com `<li role="option" id aria-selected>`, só quando aberta.
@@ -313,10 +313,10 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
   - Mouse: `onMouseDown={(e) => e.preventDefault()}` no `li` (o campo não perde o foco) e `onClick` escolhe.
   - Mensagens num `<p aria-live="polite">` fora do listbox: "Continue digitando para ver menos nomes" se `temMais`, e "Nenhum paciente com esse nome" se não houver itens e houver texto.
   - Altura das opções ≥ 44px. A lista com `max-h` e rolagem: o item ativo faz `scrollIntoView({ block: "nearest" })`.
-- [ ] **Passo 4:** a página troca `<Selecao>` por `<EscolherPaciente pacientes={pacientes} />`. Tira o import de `Selecao` se sobrar (`Selecao` continua em `Campo.tsx`). O grep confirma que não há outro `<select>` de paciente.
-- [ ] **Passo 5:** em `agenda/actions.ts`, `esquemaAgendar.patientId` vira `z.string().min(1, "Escolha o paciente na lista.").max(40)`. O `id` compartilhado fica como está.
-- [ ] **Passo 6:** `pnpm test:e2e` → PASSA. `pnpm lint && pnpm typecheck && pnpm test`.
-- [ ] **Passo 7:** commit `feat: search patient by name when scheduling`.
+- [x] **Passo 4:** a página troca `<Selecao>` por `<EscolherPaciente pacientes={pacientes} />`. Tira o import de `Selecao` se sobrar (`Selecao` continua em `Campo.tsx`). O grep confirma que não há outro `<select>` de paciente.
+- [x] **Passo 5:** em `agenda/actions.ts`, `esquemaAgendar.patientId` vira `z.string().min(1, "Escolha o paciente na lista.").max(40)`. O `id` compartilhado fica como está.
+- [x] **Passo 6:** `pnpm test:e2e` → PASSA. `pnpm lint && pnpm typecheck && pnpm test`.
+- [x] **Passo 7:** commit `feat: search patient by name when scheduling`.
 
 ---
 
@@ -330,7 +330,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 **Interfaces:**
 - Produz: `Carregando()`, sem props, um Server Component.
 
-- [ ] **Passo 1: script de medição** `scripts/medir-navegacao.ts`.
+- [x] **Passo 1: script de medição** `scripts/medir-navegacao.ts`.
   - Roda com `pnpm exec tsx scripts/medir-navegacao.ts`.
   - Usa `chromium` de `@playwright/test` contra `MEDIR_URL` (padrão `http://localhost:3000`).
   - Entra pela tela com `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` do `.env`.
@@ -338,18 +338,18 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
   - Na área do paciente: gera um código para `MEDIR_TELEFONE` (padrão `+5562900000002`, Antônia do seed) com `issueClinicCode`, carregado depois do `.env` como em `e2e/codigo.ts`, entra e mede início → consultas → histórico → falar.
   - Tempo de cada passo: do clique até o `h1` da página nova visível.
   - 3 rodadas. Imprime uma tabela com a mediana e o máximo de cada transição.
-- [ ] **Passo 2: medir antes.** `pnpm build && pnpm start` (seed com `SEED_DEMO="true"`), rodar o script e preencher a coluna "Antes" abaixo.
-- [ ] **Passo 3: `Carregando`.** `<div className="flex flex-col gap-4" aria-busy="true">` com `<p role="status" className="text-xl font-bold">Carregando…</p>` e três blocos `h-14 rounded-xl bg-borda animate-pulse motion-reduce:animate-none`. Cores dos tokens (contraste do texto já validado). `admin/loading.tsx` devolve `<Carregando />`. `(paciente)/loading.tsx` devolve o mesmo dentro de `<div className="mx-auto w-full max-w-xl px-4 py-4">`.
-- [ ] **Passo 4:** medir de novo e anotar o ganho do `loading.tsx` (tempo até aparecer algo e tempo até o `h1`). Rodar `pnpm test:e2e` (o axe não pode pegar o esqueleto no meio: `esperarSemViolacoesDeAcessibilidade` já espera o `<title>`).
-- [ ] **Passo 5: gargalos, só os que a medição mostrar acima de 1 s.** Candidatos para conferir:
+- [x] **Passo 2: medir antes.** `pnpm build && pnpm start` (seed com `SEED_DEMO="true"`), rodar o script e preencher a coluna "Antes" abaixo.
+- [x] **Passo 3: `Carregando`.** `<div className="flex flex-col gap-4" aria-busy="true">` com `<p role="status" className="text-xl font-bold">Carregando…</p>` e três blocos `h-14 rounded-xl bg-borda animate-pulse motion-reduce:animate-none`. Cores dos tokens (contraste do texto já validado). `admin/loading.tsx` devolve `<Carregando />`. `(paciente)/loading.tsx` devolve o mesmo dentro de `<div className="mx-auto w-full max-w-xl px-4 py-4">`.
+- [x] **Passo 4:** medir de novo e anotar o ganho do `loading.tsx` (tempo até aparecer algo e tempo até o `h1`). Rodar `pnpm test:e2e` (o axe não pode pegar o esqueleto no meio: `esperarSemViolacoesDeAcessibilidade` já espera o `<title>`).
+- [x] **Passo 5: gargalos, só os que a medição mostrar acima de 1 s.** Candidatos para conferir:
   - `getSession` já usa `cache()` (`http.ts:37`). O layout do admin faz `requireStaff` → `buscarUsuario` em sequência, e isso é dependência real.
   - `obterClinica()` é chamado em `CascaPaciente` e em várias páginas: se repetir na mesma requisição, envolver em `cache()` do React.
   - A ficha faz `buscarPaciente` → `Promise.all`, e depois N `clinicCodeStatus` (até 4 consultas). Se pesar, criar uma consulta só com `phone: { in }`.
   - Listas sem `take`: `grep -rn "findMany" src/features` e conferir cada uma.
   - Índices: os filtros de `Appointment` da agenda (`scheduledAt`, `status`) e `OtpChallenge(phone, consumedAt)`. Ver `prisma/schema.prisma`. Índice novo só se o `EXPLAIN ANALYZE` mostrar seq scan com custo real.
   - Prefetch e `cacheComponents` / `use cache` só se a medição mostrar ganho. Nunca para dados por usuário ou por sessão.
-- [ ] **Passo 6:** medir depois e preencher "Depois". A meta é < 1 s por troca de página no build de produção local. Se alguma transição ficar acima disso, registrar o motivo na tabela.
-- [ ] **Passo 7:** `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e`. Commit `perf: add loading states and fix slow pages`, com a tabela antes/depois (medianas) no corpo da mensagem e o plano atualizado junto.
+- [x] **Passo 6:** medir depois e preencher "Depois". A meta é < 1 s por troca de página no build de produção local. Se alguma transição ficar acima disso, registrar o motivo na tabela.
+- [x] **Passo 7:** `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e`. Commit `perf: add loading states and fix slow pages`, com a tabela antes/depois (medianas) no corpo da mensagem e o plano atualizado junto.
 
 **Medições (build de produção local, mediana de 3, em ms):**
 
@@ -365,6 +365,13 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 Notas: medianas de 3 rodadas, em ms, do clique até o `h1` novo (`scripts/medir-navegacao.ts`, build de produção local, banco local com a demonstração). Nenhuma troca passou de 1 s, então nenhum gargalo foi corrigido: a coluna "Depois" é a medição com `loading.tsx`. Com ele o esqueleto aparece em poucos ms (2 a 14 ms; nas trocas sem esqueleto a resposta chegou antes), mas o `h1` das páginas rápidas passa de cerca de 30 ms para cerca de 315 ms: o React segura por 300 ms a troca do esqueleto pelo conteúdo (confirmado: `FALLBACK_THROTTLE_MS = 300` em `node_modules/next/dist/compiled/react-dom/cjs/react-dom-client.production.js`, por volta das linhas 12189-12202). O conteúdo aparece em max(dados prontos, esqueleto mostrado + 300 ms), então o custo só existe em páginas que respondem em menos de 300 ms; o esqueleto em si aparece em 2 a 14 ms. O `loading.tsx` do paciente ficou em cada rota do menu (`inicio`, `consultas`, `historico`, `falar`), e não em `(paciente)/loading.tsx` como o plano decidia: com ele em `(paciente)`, `/entrar` mostrava só o esqueleto sem JavaScript (falhava o e2e "o paciente chega à tela do código mesmo assim"). Em rede e banco reais, em que a página já leva mais que isso, o atraso some. A ficha não tem link para agendar: "agenda → nova consulta" é medido pela agenda (ficha → agenda → Nova consulta). **Limite sem JavaScript:** com o JavaScript totalmente desligado, as páginas sob `/admin/loading.tsx` mostram só o esqueleto (a troca em streaming do React precisa de scripts na página); por isso os `loading.tsx` do paciente ficam por rota do menu e `/entrar` continua funcionando sem JS. O e2e da equipe sem JS (`e2e/entrada.spec.ts`, "a equipe entra mesmo assim") só confere a URL.
 
+**Revisão das consultas (spec §6, passo 3), feita em 2026-11-29 sem depender da medição:**
+
+- **`await` em sequência:** as páginas fazem `requireStaff`/`requirePatient` antes dos dados. Isso é de propósito: nenhuma consulta roda antes de conferir a sessão. Depois disso, as consultas independentes já usam `Promise.all` (início do paciente, nova consulta, ficha). O layout do admin faz `requireStaff` → `buscarUsuario(session.userId)`, que depende do resultado anterior. Não há o que juntar.
+- **Consultas repetidas:** `getSession` e `obterClinica` já usam `cache()` do React.
+- **Listas:** todas as `findMany` de `src/features` têm `take`.
+- **Índices:** um banco descartável recebeu as migrations e cerca de 10 vezes o volume de uma clínica movimentada: 5 mil pacientes, 5 mil responsáveis, 250 mil consultas, 30 mil sessões e 100 mil códigos. O `EXPLAIN ANALYZE` foi rodado nas consultas principais. Agenda do dia, consultas futuras, histórico, job de lembretes, código ativo, invalidar códigos e sessão pelo token usam índice e levam de 0,1 a 3,6 ms. Usam seq scan, mas com custo baixo: encerrar as sessões de um número por `verifiedPhone` (5,2 ms), `pacientesDoTelefone` (2,0 ms, por causa do `OR` com o responsável) e a busca sem acento (8,9 ms, porque `LIKE '%…%'` não usa índice B-tree). Nenhuma passa de 10 ms, então nenhum índice novo foi criado. Se a tabela `Session` crescer muito, o primeiro candidato é `@@index([verifiedPhone])`. Para a busca, seria `pg_trgm`.
+
 ---
 
 ### Task 7: documentação (`docs: update docs for usability changes`)
@@ -372,11 +379,11 @@ Notas: medianas de 3 rodadas, em ms, do clique até o `h1` novo (`scripts/medir-
 **Arquivos:**
 - Modificar: `README.md`, `docs/requisitos.md`, `docs/superpowers/specs/2026-11-16-codigo-de-acesso-do-paciente-design.md`, `docs/superpowers/specs/2026-11-27-ajustes-apos-conversa-com-a-clinica-design.md`
 
-- [ ] **Passo 1: README.** Na seção de decisões:
+- [x] **Passo 1: README.** Na seção de decisões:
   - (a) dois códigos, do paciente e dos responsáveis (o mesmo para todos), e por quê. Gerar outro não desconecta. Responsável novo ou celular trocado gera um código novo para todos. Celular que é responsável em mais de uma ficha (ou paciente numa e responsável noutra): vale o último código emitido para aquele número, e `pacientesDoTelefone` lista todos.
   - (b) busca sem acento com `unaccent`, que exige a extensão no Postgres (`CREATE EXTENSION` vem na migration). Teto de 1000 ids na busca.
   - (c) o combobox filtra no cliente até 1000 pacientes. Acima disso, trocar por busca no servidor com debounce e `LIMIT` (não implementado).
   - (d) `scripts/medir-navegacao.ts` e como rodar.
-- [ ] **Passo 2:** em `docs/requisitos.md`, atualizar os requisitos de entrada (código) e de cadastro e busca de pacientes com as mesmas regras.
-- [ ] **Passo 3:** nos specs de 2026-11-16 e 2026-11-27, acrescentar no topo da seção afetada: "Atualizado por `2026-11-28-ajustes-de-usabilidade-design.md`: dois códigos (paciente e responsáveis)". No de 2026-11-27, seção 6, trocar "um código para cada celular" pela regra nova.
-- [ ] **Passo 4:** conferir a lista de critérios de aceite do spec (seção 9). Commit `docs: update docs for usability changes`.
+- [x] **Passo 2:** em `docs/requisitos.md`, atualizar os requisitos de entrada (código) e de cadastro e busca de pacientes com as mesmas regras.
+- [x] **Passo 3:** nos specs de 2026-11-16 e 2026-11-27, acrescentar no topo da seção afetada: "Atualizado por `2026-11-28-ajustes-de-usabilidade-design.md`: dois códigos (paciente e responsáveis)". No de 2026-11-27, seção 6, trocar "um código para cada celular" pela regra nova.
+- [x] **Passo 4:** conferir a lista de critérios de aceite do spec (seção 9). Commit `docs: update docs for usability changes`.
