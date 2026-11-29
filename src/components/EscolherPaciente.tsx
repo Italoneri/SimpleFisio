@@ -10,6 +10,14 @@ type Paciente = { id: string; name: string };
 
 const idDaOpcao = (paciente: Paciente): string => `paciente-opcao-${paciente.id}`;
 
+type EstadoDaLista = { aberta: boolean; temMais: boolean; nenhum: boolean };
+
+function mensagemDaLista({ aberta, temMais, nenhum }: EstadoDaLista): string {
+  if (temMais && aberta) return "Continue digitando para ver menos nomes";
+  if (nenhum) return "Nenhum paciente com esse nome";
+  return "";
+}
+
 /** Campo de busca de paciente por nome (combobox com lista, como no padrão APG); só vale o que foi escolhido na lista. */
 export function EscolherPaciente({ pacientes }: { pacientes: readonly Paciente[] }) {
   const [texto, setTexto] = useState("");
@@ -18,7 +26,10 @@ export function EscolherPaciente({ pacientes }: { pacientes: readonly Paciente[]
   const [escolhido, setEscolhido] = useState<Paciente | null>(null);
 
   const { itens, temMais } = sugestoesPorNome(pacientes, texto, MAX_SUGESTOES);
-  const ativa = aberta ? itens[indiceAtivo] : undefined;
+  const ultimo = Math.max(itens.length - 1, 0);
+  // A lista encolhe ao escolher um nome; o índice guardado pode ter ficado além do fim.
+  const indice = Math.min(indiceAtivo, ultimo);
+  const ativa = aberta ? itens[indice] : undefined;
   const idDaAtiva = ativa ? idDaOpcao(ativa) : undefined;
 
   useEffect(() => {
@@ -41,26 +52,22 @@ export function EscolherPaciente({ pacientes }: { pacientes: readonly Paciente[]
   const acoesDasTeclas: Partial<Record<string, (evento: KeyboardEvent<HTMLInputElement>) => void>> = {
     ArrowDown: (evento) => {
       evento.preventDefault();
-      if (aberta) setIndiceAtivo(Math.min(indiceAtivo + 1, itens.length - 1));
+      setIndiceAtivo(aberta ? Math.min(indice + 1, ultimo) : 0);
       setAberta(true);
     },
     ArrowUp: (evento) => {
       evento.preventDefault();
-      setIndiceAtivo(Math.max(indiceAtivo - 1, 0));
+      setIndiceAtivo(Math.max(indice - 1, 0));
     },
     Enter: (evento) => {
-      if (!ativa) return;
+      if (!aberta) return;
       evento.preventDefault();
-      escolher(ativa);
+      if (ativa) escolher(ativa);
     },
     Escape: () => setAberta(false),
   };
 
-  const mensagem = temMais && aberta
-    ? "Continue digitando para ver menos nomes"
-    : itens.length === 0 && texto.trim() !== ""
-      ? "Nenhum paciente com esse nome"
-      : "";
+  const mensagem = mensagemDaLista({ aberta, temMais, nenhum: itens.length === 0 && texto.trim() !== "" });
 
   return (
     <div className="flex flex-col gap-2">
@@ -92,12 +99,12 @@ export function EscolherPaciente({ pacientes }: { pacientes: readonly Paciente[]
           aria-label="Pacientes"
           className="max-h-72 overflow-y-auto rounded-xl border-2 border-borda bg-superficie"
         >
-          {itens.map((paciente, indice) => (
+          {itens.map((paciente, posicao) => (
             <li
               key={paciente.id}
               id={idDaOpcao(paciente)}
               role="option"
-              aria-selected={indice === indiceAtivo}
+              aria-selected={posicao === indice}
               onMouseDown={(evento) => evento.preventDefault()}
               onClick={() => escolher(paciente)}
               className="flex min-h-12 cursor-pointer items-center px-4 py-2 text-xl aria-selected:bg-primaria-clara aria-selected:font-bold"

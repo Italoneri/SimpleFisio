@@ -58,6 +58,14 @@ async function abrirTelaDoCodigoDaClinica(page: Page, telefoneDigitado: string):
   await expect(page.getByRole("heading", { name: "Digite o código" })).toBeVisible();
 }
 
+/** Falha se o formulário for enviado (a Server Action é um POST) dentro de um segundo. */
+async function nenhumEnvio(page: Page): Promise<void> {
+  const envio = await page
+    .waitForRequest((requisicao) => requisicao.method() === "POST", { timeout: 1000 })
+    .then(() => "enviou", () => "não enviou");
+  expect(envio).toBe("não enviou");
+}
+
 const linhaDe = (page: Page, paciente: string) => page.getByRole("row").filter({ hasText: paciente });
 
 type NovoPaciente = { nome: string; celular?: string; responsaveis: { nome: string; celular: string }[] };
@@ -412,6 +420,43 @@ test.describe("painel do admin", () => {
     await campo.fill("xyz");
     await expect(page.getByText("Nenhum paciente com esse nome")).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
+  });
+
+  test("depois de escolher, reabre a lista com um nome em destaque e Enter não agenda", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda/nova?dia=${diaDaqui(2)}`);
+    await page.getByLabel("Horário").fill("10:00");
+    const campo = page.getByRole("combobox", { name: "Paciente" });
+    await campo.fill("silva");
+    await campo.press("ArrowDown");
+    await campo.press("Enter");
+    await expect(campo).toHaveValue("Maria das Dores Silva");
+
+    await campo.press("ArrowDown");
+    await expect(campo).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("option", { name: "Maria das Dores Silva" })).toHaveAttribute("aria-selected", "true");
+    const envio = nenhumEnvio(page);
+    await campo.press("Enter");
+
+    await expect(campo).toHaveAttribute("aria-expanded", "false");
+    await expect(campo).toHaveValue("Maria das Dores Silva");
+    await envio;
+  });
+
+  test("Enter com a lista aberta e sem nome não envia o formulário", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda/nova?dia=${diaDaqui(2)}`);
+    await page.getByLabel("Horário").fill("10:00");
+    const campo = page.getByRole("combobox", { name: "Paciente" });
+    await campo.fill("xyz");
+    await campo.press("ArrowDown");
+    await expect(page.getByText("Nenhum paciente com esse nome")).toBeVisible();
+
+    const envio = nenhumEnvio(page);
+    await campo.press("Enter");
+
+    await envio;
+    await expect(alertaDoFormulario(page)).toHaveCount(0);
   });
 
   test("recusa agendar sem escolher na lista", async ({ page }) => {
