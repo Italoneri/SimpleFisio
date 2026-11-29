@@ -14,6 +14,8 @@ O paciente só entra com um código enviado por SMS, e o envio de SMS ainda não
 
 ## Regras
 
+> Atualizado por `2026-11-28-ajustes-de-usabilidade-design.md`: dois códigos (paciente e responsáveis).
+
 - Código de 6 números, de uso único, válido por **24 horas**.
 - Só o hash é gravado (mesmo HMAC do OTP). O código aparece para o admin uma única vez: logo depois do cadastro e logo depois de "Gerar novo código". Não dá para consultar depois; só gerar outro.
 - Gerar um novo código invalida o anterior da clínica para aquele celular.

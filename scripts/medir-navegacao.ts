@@ -1,6 +1,8 @@
 // Mede quanto cada troca de página leva, do clique até o título (h1) da página nova aparecer.
 // Aponte para um build de produção local (pnpm build && pnpm start) com SEED_DEMO="true" no seed.
 // Uso: pnpm exec tsx scripts/medir-navegacao.ts   (MEDIR_URL e MEDIR_TELEFONE são opcionais)
+// Efeitos: cada execução emite um código novo para MEDIR_TELEFONE no banco do .env, e o login da equipe
+// de cada execução conta no limite de tentativas do login da equipe (algumas execuções seguidas travam o login local).
 import { chromium, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { config } from "dotenv";
 import { z } from "zod";
@@ -78,7 +80,7 @@ async function medirEquipe(contexto: BrowserContext): Promise<Medida[]> {
   medidas.push(await medirClique(page, "pacientes → ficha", page.locator("table a").first()));
   // A ficha não tem link para agendar: o caminho do dia a dia é voltar à agenda e escolher "Nova consulta".
   await medirClique(page, "ficha → agenda", irPara(page, "Agenda"));
-  medidas.push(await medirClique(page, "ficha → nova consulta", page.getByRole("link", { name: "Nova consulta" })));
+  medidas.push(await medirClique(page, "agenda → nova consulta (a ficha não tem link)", page.getByRole("link", { name: "Nova consulta" })));
   medidas.push(await medirClique(page, "nova consulta → configurações", irPara(page, "Configurações")));
   await page.close();
   return medidas;

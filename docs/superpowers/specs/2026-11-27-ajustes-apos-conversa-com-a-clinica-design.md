@@ -167,9 +167,11 @@ Alguns pacientes são muito idosos e não têm mais acesso ao celular. Um famili
 
 ### Recepção (`/admin/pacientes`)
 
+> Atualizado por `2026-11-28-ajustes-de-usabilidade-design.md`: dois códigos (paciente e responsáveis).
+
 - Cadastro e edição ganham o bloco **"Responsáveis (opcional)"**: nome e celular (com `CampoTelefone`), adicionar e remover até 3. Aviso na tela: "Cadastre o responsável só com a autorização do paciente ou do responsável legal."
 - O celular do paciente passa a ser opcional quando há responsável.
-- **Códigos de entrada:** o código vale para o **celular**, como no spec de 2026-11-16. Ao cadastrar, a recepção vê um código para cada número cadastrado (do paciente e de cada responsável), uma única vez, com o roteiro da etapa 1. Em "Gerar novo código", a recepção escolhe **para qual número** (paciente ou cada responsável). `clinicCodeStatus` aparece por número.
+- **Códigos de entrada:** o código vale para o **celular**, como no spec de 2026-11-16. Ao cadastrar, a recepção vê dois códigos, uma única vez, com o roteiro da etapa 1: o do paciente e o dos responsáveis (o mesmo para todos os responsáveis que acompanham só este paciente; quem tem outro cadastro na clínica recebe um código só dele). Em "Gerar novo código do paciente" e "Gerar novo código dos responsáveis", a recepção escolhe qual dos dois gerar. `clinicCodeStatus` aparece por número.
 - **Acrescentar um responsável na edição** mostra o código do número dele uma única vez, com o roteiro da etapa 1, como no cadastro.
 - **Remover ou trocar o celular de um responsável** deve, na mesma transação: aplicar a regra **"Número que perde o acesso"** (abaixo) ao número antigo e apagar as inscrições de push ligadas a esse número para este paciente (ver "Notificações"). Sem isso, um responsável removido continuaria vendo as consultas, e com a renovação de 180 dias esse acesso nunca acabaria.
 - **"Encerrar sessões deste responsável"** (botão em cada responsável, com confirmação em página própria): apaga todas as sessões com `verifiedPhone` igual ao número dele, em todos os pacientes que ele acompanha, e as inscrições de push ligadas a esse número. Serve para o responsável que perdeu o celular. Auditado, sem telefone.
