@@ -1,16 +1,18 @@
 import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
-import { issueClinicCode, type CodigoEmitido } from "@/features/auth/otp";
+import { invalidateClinicCodes, issueClinicCode, type CodigoEmitido } from "@/features/auth/otp";
 import { db, type Tx } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { escaparParaLike } from "@/lib/busca";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
 import {
-  emitirCodigoDosResponsaveis,
+  emitirCodigosDosResponsaveis,
   MAX_RESPONSAVEIS,
   retirarAcessoDoNumero,
+  validadeDosCodigos,
   validarContatos,
+  type CodigosDosResponsaveis,
   type DadosDoResponsavel,
   type ErroDeContato,
 } from "./responsaveis";
@@ -30,10 +32,14 @@ export type ErroDePaciente = ErroDeCadastro | ErroDeContato;
 export type ErroDeCodigo = ErroDeCadastro | "inativo";
 
 /** Os dois códigos de entrada: o do celular do paciente e um só para todos os responsáveis. */
-export type CodigosDoCadastro = { paciente: CodigoEmitido | null; responsaveis: CodigoEmitido | null };
+export type CodigosDoCadastro = { paciente: CodigoEmitido | null; responsaveis: CodigosDosResponsaveis | null };
 
 /** Para quem gerar um código: o celular do próprio paciente ou todos os responsáveis. */
 export type ParaQuem = "paciente" | "responsaveis";
+
+export type CodigoGerado =
+  | { para: "paciente"; codigo: CodigoEmitido }
+  | { para: "responsaveis"; codigos: CodigosDosResponsaveis };
 
 export const PACIENTES_POR_PAGINA = 20;
 
@@ -54,7 +60,11 @@ export async function criarPaciente(
       select: { id: true },
     });
     const paciente = dados.phone ? await issueClinicCode(tx, { phone: dados.phone, agora }) : null;
-    const responsaveis = await emitirCodigoDosResponsaveis(tx, dados.responsaveis.map((r) => r.phone), agora);
+    const responsaveis =
+      dados.responsaveis.length > 0
+        ? await emitirCodigosDosResponsaveis(tx, criadoNoBanco.id, dados.responsaveis, agora)
+        : null;
+    const validade = paciente?.expiresAt ?? (responsaveis ? validadeDosCodigos(responsaveis) : null);
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.criar",
@@ -63,7 +73,7 @@ export async function criarPaciente(
       details: {
         telefone: telefoneNaAuditoria(dados.phone),
         responsaveis: dados.responsaveis.length,
-        codigoValidoAte: (paciente ?? responsaveis)?.expiresAt.toISOString() ?? null,
+        codigoValidoAte: validade?.toISOString() ?? null,
       },
     });
     return { id: criadoNoBanco.id, codigos: { paciente, responsaveis } };
@@ -71,27 +81,31 @@ export async function criarPaciente(
   return ok(criado);
 }
 
-type Emissao = { codigo: CodigoEmitido; details: Record<string, string | number> };
+type Emissao = { gerado: CodigoGerado; details: Record<string, string | number | null> };
 
 async function emitirCodigoDoPaciente(tx: Tx, patientId: string, agora: Date): Promise<Emissao | null> {
   const paciente = await tx.patient.findUnique({ where: { id: patientId }, select: { phone: true } });
   if (!paciente?.phone) return null;
   const codigo = await issueClinicCode(tx, { phone: paciente.phone, agora });
-  return { codigo, details: { para: "paciente", validoAte: codigo.expiresAt.toISOString() } };
+  return { gerado: { para: "paciente", codigo }, details: { para: "paciente", validoAte: codigo.expiresAt.toISOString() } };
 }
 
 /** Quem já entrou continua: o código novo não mexe em nenhuma sessão. */
 async function emitirNovoCodigoDosResponsaveis(tx: Tx, patientId: string, agora: Date): Promise<Emissao | null> {
   const responsaveis = await tx.patientGuardian.findMany({
     where: { patientId },
-    select: { phone: true },
+    select: { name: true, phone: true },
     take: MAX_RESPONSAVEIS,
   });
-  const codigo = await emitirCodigoDosResponsaveis(tx, responsaveis.map((r) => r.phone), agora);
-  if (!codigo) return null;
+  if (responsaveis.length === 0) return null;
+  const codigos = await emitirCodigosDosResponsaveis(tx, patientId, responsaveis, agora);
   return {
-    codigo,
-    details: { para: "responsaveis", validoAte: codigo.expiresAt.toISOString(), responsaveis: responsaveis.length },
+    gerado: { para: "responsaveis", codigos },
+    details: {
+      para: "responsaveis",
+      validoAte: validadeDosCodigos(codigos)?.toISOString() ?? null,
+      responsaveis: responsaveis.length,
+    },
   };
 }
 
@@ -106,7 +120,7 @@ export async function gerarCodigoDeAcesso(
   patientId: string,
   para: ParaQuem = "paciente",
   deps: { agora?: Date } = {},
-): Promise<Result<CodigoEmitido, ErroDeCodigo>> {
+): Promise<Result<CodigoGerado, ErroDeCodigo>> {
   if (actor.role !== "ADMIN") return err("proibido");
 
   const paciente = await db.patient.findFirst({
@@ -127,7 +141,7 @@ export async function gerarCodigoDeAcesso(
       entityId: paciente.id,
       details: emissao.details,
     });
-    return ok(emissao.codigo);
+    return ok(emissao.gerado);
   });
 }
 
@@ -153,6 +167,9 @@ export async function atualizarPaciente(
     await tx.patient.update({ where: { id }, data: { name: dados.name, phone: dados.phone } });
     // O número antigo perde o acesso a este paciente; quem divide esse número continua com o dele.
     if (telefoneMudou && antigo) await retirarAcessoDoNumero(tx, id, antigo, agora);
+    // O número novo passa a alcançar este paciente: um código pendente nele (o compartilhado dos
+    // responsáveis de outro paciente, por exemplo) abriria este paciente para quem o conhece.
+    if (telefoneMudou && dados.phone) await invalidateClinicCodes(tx, dados.phone, agora);
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.atualizar",

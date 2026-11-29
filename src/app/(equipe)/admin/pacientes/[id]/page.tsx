@@ -123,10 +123,10 @@ function CodigosDeEntrada({ patientId, ativo, phone, responsaveis }: Contatos) {
         Códigos de entrada
       </h2>
       <p>
-        O paciente tem um código só dele. Os responsáveis usam um código só, o mesmo para todos. Cada pessoa digita o
-        próprio celular no aplicativo e depois o código. O código vale por 24 horas e só pode ser usado uma vez em cada
-        celular. Não dá para ver de novo um código já gerado: se alguém perdeu, gere outro. Gerar outro não desconecta
-        quem já entrou.
+        O paciente tem um código só dele. Os responsáveis usam um código só, o mesmo para todos. Quem tem outro
+        cadastro na clínica recebe um código só dele. Cada pessoa digita o próprio celular no aplicativo e depois o
+        código. O código vale por 24 horas e só pode ser usado uma vez em cada celular. Não dá para ver de novo um
+        código já gerado: se alguém perdeu, gere outro. Gerar outro não desconecta quem já entrou.
       </p>
       {ativo ? (
         <>

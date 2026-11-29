@@ -38,7 +38,8 @@ type RotuloDoCodigo =
   | "Código de entrada"
   | "Código do paciente"
   | "Código dos responsáveis (o mesmo para todos)"
-  | "Novo código dos responsáveis";
+  | "Novo código dos responsáveis"
+  | `${string} tem outro cadastro na clínica e usa um código só dele(a)`;
 
 const escapar = (texto: string): string => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -239,7 +240,10 @@ test.describe("painel do admin", () => {
     await page.getByLabel("Celular do novo responsável").fill("62900000001");
     await page.getByRole("button", { name: "Adicionar responsável" }).click();
     await expect(page.getByRole("status")).toContainText("agora acompanha este paciente");
-    const codigo = await codigoDoAviso(page, "Novo código dos responsáveis");
+    // O número já alcança Maria e José: recebe um código só dele, e não o dos responsáveis.
+    await expect(page.getByRole("status")).not.toContainText("Novo código dos responsáveis");
+    await expect(page.getByRole("status")).toContainText("Anote agora: ele não aparece de novo.");
+    const codigo = await codigoDoAviso(page, "Maria das Dores Silva tem outro cadastro na clínica e usa um código só dele(a)");
     await esperarSemViolacoesDeAcessibilidade(page);
 
     const contexto = await browser.newContext();

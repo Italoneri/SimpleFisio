@@ -2,6 +2,7 @@ import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
 import {
   invalidateClinicCodes,
+  issueClinicCode,
   issueSharedClinicCode,
   pacientesDoTelefone,
   type CodigoEmitido,
@@ -63,15 +64,53 @@ export async function retirarAcessoDoNumero(
   return { sessoes: sessoes.count, aparelhos: aparelhos.count };
 }
 
-/** O código único dos responsáveis: o mesmo em todos os celulares, e o anterior deixa de valer. */
-export async function emitirCodigoDosResponsaveis(
+/** Código de quem tem outro cadastro na clínica: só dele, porque o número alcança outros pacientes. */
+export type CodigoSeparado = { nome: string; codigo: CodigoEmitido };
+
+export type CodigosDosResponsaveis = { compartilhado: CodigoEmitido | null; separados: readonly CodigoSeparado[] };
+
+/** Todos os códigos de uma emissão vencem no mesmo instante. */
+export const validadeDosCodigos = ({ compartilhado, separados }: CodigosDosResponsaveis): Date | null =>
+  (compartilhado ?? separados[0]?.codigo)?.expiresAt ?? null;
+
+type ResponsavelClassificado = DadosDoResponsavel & { temOutroCadastro: boolean };
+
+/** Mesma regra da entrada (`pacientesDoTelefone`), já com o vínculo novo gravado nesta transação. */
+async function classificar(
   tx: Tx,
-  phones: readonly string[],
+  patientId: string,
+  responsaveis: readonly DadosDoResponsavel[],
+): Promise<ResponsavelClassificado[]> {
+  const classificados: ResponsavelClassificado[] = [];
+  for (const responsavel of responsaveis) {
+    const outros = await pacientesDoTelefone(responsavel.phone, { tx, exceto: patientId });
+    classificados.push({ ...responsavel, temOutroCadastro: outros.length > 0 });
+  }
+  return classificados;
+}
+
+/**
+ * Os responsáveis que só acompanham este paciente dividem um código. Quem alcança outro paciente
+ * recebe um código só dele: com o código compartilhado, outro responsável digitaria o celular dele
+ * e entraria nos outros pacientes. Qualquer vínculo novo com esse número gera outro código nele,
+ * e isso derruba o compartilhado. O anterior de cada número deixa de valer.
+ */
+export async function emitirCodigosDosResponsaveis(
+  tx: Tx,
+  patientId: string,
+  responsaveis: readonly DadosDoResponsavel[],
   agora: Date,
-): Promise<CodigoEmitido | null> {
-  const [primeiro, ...resto] = phones;
-  if (primeiro === undefined) return null;
-  return issueSharedClinicCode(tx, { phones: [primeiro, ...resto], agora });
+): Promise<CodigosDosResponsaveis> {
+  const classificados = await classificar(tx, patientId, responsaveis);
+  const [primeiro, ...resto] = classificados.filter((r) => !r.temOutroCadastro).map((r) => r.phone);
+  const compartilhado =
+    primeiro === undefined ? null : await issueSharedClinicCode(tx, { phones: [primeiro, ...resto], agora });
+
+  const separados: CodigoSeparado[] = [];
+  for (const responsavel of classificados.filter((r) => r.temOutroCadastro)) {
+    separados.push({ nome: responsavel.name, codigo: await issueClinicCode(tx, { phone: responsavel.phone, agora }) });
+  }
+  return { compartilhado, separados };
 }
 
 export function listarResponsaveis(patientId: string) {
@@ -83,12 +122,16 @@ export function listarResponsaveis(patientId: string) {
   });
 }
 
-type PacienteComResponsaveis = { id: string; phone: string | null; guardians: { id: string; phone: string }[] };
+type PacienteComResponsaveis = {
+  id: string;
+  phone: string | null;
+  guardians: { id: string; name: string; phone: string }[];
+};
 
 function pacienteComResponsaveis(tx: Tx, patientId: string): Promise<PacienteComResponsaveis | null> {
   return tx.patient.findFirst({
     where: { id: patientId, active: true, anonymizedAt: null },
-    select: { id: true, phone: true, guardians: { select: { id: true, phone: true } } },
+    select: { id: true, phone: true, guardians: { select: { id: true, name: true, phone: true } } },
   });
 }
 
@@ -103,7 +146,7 @@ export async function adicionarResponsavel(
   patientId: string,
   dados: DadosDoResponsavel,
   agora: Date = new Date(),
-): Promise<Result<{ guardianId: string; codigo: CodigoEmitido }, ErroDeResponsavel>> {
+): Promise<Result<{ guardianId: string; codigos: CodigosDosResponsaveis }, ErroDeResponsavel>> {
   if (actor.role !== "ADMIN") return err("proibido");
 
   return db.$transaction(async (tx) => {
@@ -113,17 +156,14 @@ export async function adicionarResponsavel(
     if (erro) return err(erro);
 
     const criado = await tx.patientGuardian.create({ data: { patientId, ...dados }, select: { id: true } });
-    const codigo = await issueSharedClinicCode(tx, {
-      phones: [dados.phone, ...paciente.guardians.map((g) => g.phone)],
-      agora,
-    });
+    const codigos = await emitirCodigosDosResponsaveis(tx, patientId, [dados, ...paciente.guardians], agora);
     await auditar(tx, {
       actor,
       patientId,
       action: "paciente.responsavel.adicionar",
       details: { responsaveis: paciente.guardians.length + 1 },
     });
-    return ok({ guardianId: criado.id, codigo });
+    return ok({ guardianId: criado.id, codigos });
   });
 }
 
@@ -134,24 +174,23 @@ export async function atualizarResponsavel(
   guardianId: string,
   dados: DadosDoResponsavel,
   agora: Date = new Date(),
-): Promise<Result<{ codigo: CodigoEmitido | null }, ErroDeResponsavel>> {
+): Promise<Result<{ codigos: CodigosDosResponsaveis | null }, ErroDeResponsavel>> {
   if (actor.role !== "ADMIN") return err("proibido");
 
   return db.$transaction(async (tx) => {
     const paciente = await pacienteComResponsaveis(tx, patientId);
     const atual = paciente?.guardians.find((g) => g.id === guardianId);
     if (!paciente || !atual) return err("nao_encontrado");
-    const depois = paciente.guardians.map((g) => (g.id === guardianId ? { phone: dados.phone } : g));
+    const depois = paciente.guardians.map((g) => (g.id === guardianId ? dados : g));
     const erro = validarContatos(paciente.phone, depois);
     if (erro) return err(erro);
 
     await tx.patientGuardian.update({ where: { id: guardianId }, data: dados });
     const telefoneMudou = atual.phone !== dados.phone;
     if (telefoneMudou) await retirarAcessoDoNumero(tx, patientId, atual.phone, agora);
-    const outros = paciente.guardians.filter((g) => g.id !== guardianId).map((g) => g.phone);
-    const codigo = telefoneMudou ? await issueSharedClinicCode(tx, { phones: [dados.phone, ...outros], agora }) : null;
+    const codigos = telefoneMudou ? await emitirCodigosDosResponsaveis(tx, patientId, depois, agora) : null;
     await auditar(tx, { actor, patientId, action: "paciente.responsavel.atualizar", details: { telefoneMudou } });
-    return ok({ codigo });
+    return ok({ codigos });
   });
 }
 

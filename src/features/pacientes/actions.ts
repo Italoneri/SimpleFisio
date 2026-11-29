@@ -12,6 +12,7 @@ import {
   atualizarPaciente,
   criarPaciente,
   gerarCodigoDeAcesso,
+  type CodigoGerado,
   type CodigosDoCadastro,
   type ErroDeCodigo,
   type ErroDePaciente,
@@ -24,6 +25,8 @@ import {
   encerrarSessoesDoResponsavel,
   MAX_RESPONSAVEIS,
   removerResponsavel,
+  type CodigosDosResponsaveis,
+  type CodigoSeparado,
   type DadosDoResponsavel,
   type ErroDeResponsavel,
 } from "./responsaveis";
@@ -60,26 +63,56 @@ const ROTEIRO_DA_RECEPCAO =
 
 const legivel = (code: string): string => `${code.slice(0, 3)} ${code.slice(3)}`;
 
-/** A recepção só vê o código aqui, uma vez. Depois disso, só gerando outro. */
-function avisoDoCodigo({ code, expiresAt }: CodigoEmitido): string {
-  return `Código de entrada: ${legivel(code)}. Vale até ${formatDiaEHora(expiresAt)}. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
+type Frase = { texto: string; codigo: CodigoEmitido };
+
+const frase = (rotulo: string, codigo: CodigoEmitido): Frase => ({ texto: `${rotulo}: ${legivel(codigo.code)}.`, codigo });
+
+const fraseDoSeparado = ({ nome, codigo }: CodigoSeparado): Frase =>
+  frase(`${nome} tem outro cadastro na clínica e usa um código só dele(a)`, codigo);
+
+/**
+ * A recepção só vê os códigos aqui, uma vez. Depois disso, só gerando outros. Os códigos de uma
+ * vez vencem no mesmo instante: uma validade só, no singular ou no plural.
+ */
+function avisoDosCodigos(frases: readonly Frase[], depoisDaValidade = ""): string {
+  const [primeira] = frases;
+  if (!primeira) return "";
+  const varios = frases.length > 1;
+  return [
+    ...frases.map((f) => f.texto),
+    `${varios ? "Valem" : "Vale"} até ${formatDiaEHora(primeira.codigo.expiresAt)}.`,
+    depoisDaValidade,
+    varios ? "Anote agora: eles não aparecem de novo." : "Anote agora: ele não aparece de novo.",
+    ROTEIRO_DA_RECEPCAO,
+  ]
+    .filter((parte) => parte !== "")
+    .join(" ");
 }
 
-/** Um código só para todos os responsáveis. Gerar outro não desconecta quem já entrou. */
-function avisoDoCodigoDosResponsaveis({ code, expiresAt }: CodigoEmitido): string {
-  return `Novo código dos responsáveis: ${legivel(code)}. Vale até ${formatDiaEHora(expiresAt)}. O código anterior deixou de valer para quem ainda não entrou. Quem já entrou continua conectado. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
-}
+const avisoDoCodigo = (codigo: CodigoEmitido): string => avisoDosCodigos([frase("Código de entrada", codigo)]);
 
-/** Os códigos do cadastro: o do paciente e o dos responsáveis vencem no mesmo instante. */
+const frasesDosResponsaveis = (rotulo: string, { compartilhado, separados }: CodigosDosResponsaveis): Frase[] => [
+  ...(compartilhado ? [frase(rotulo, compartilhado)] : []),
+  ...separados.map(fraseDoSeparado),
+];
+
+/** Gerar outro não desconecta quem já entrou. */
+const avisoDoCodigoDosResponsaveis = (codigos: CodigosDosResponsaveis): string =>
+  avisoDosCodigos(
+    frasesDosResponsaveis("Novo código dos responsáveis", codigos),
+    "O código anterior deixou de valer para quem ainda não entrou. Quem já entrou continua conectado.",
+  );
+
 function avisoDoCadastro({ paciente, responsaveis }: CodigosDoCadastro): string {
-  if (paciente && responsaveis) {
-    return `Código do paciente: ${legivel(paciente.code)}. Código dos responsáveis (o mesmo para todos): ${legivel(responsaveis.code)}. Valem até ${formatDiaEHora(paciente.expiresAt)}. Anote agora: eles não aparecem de novo. ${ROTEIRO_DA_RECEPCAO}`;
-  }
-  if (responsaveis) {
-    return `Código dos responsáveis (o mesmo para todos): ${legivel(responsaveis.code)}. Vale até ${formatDiaEHora(responsaveis.expiresAt)}. Anote agora: ele não aparece de novo. ${ROTEIRO_DA_RECEPCAO}`;
-  }
-  return paciente ? avisoDoCodigo(paciente) : "";
+  const dosResponsaveis = responsaveis
+    ? frasesDosResponsaveis("Código dos responsáveis (o mesmo para todos)", responsaveis)
+    : [];
+  const rotuloDoPaciente = dosResponsaveis.length > 0 ? "Código do paciente" : "Código de entrada";
+  return avisoDosCodigos([...(paciente ? [frase(rotuloDoPaciente, paciente)] : []), ...dosResponsaveis]);
 }
+
+const avisoDoCodigoGerado = (gerado: CodigoGerado): string =>
+  gerado.para === "paciente" ? avisoDoCodigo(gerado.codigo) : avisoDoCodigoDosResponsaveis(gerado.codigos);
 
 type Lido<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
@@ -178,12 +211,11 @@ function lerParaQuem(formData: FormData): ParaQuem {
 export async function gerarCodigoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
   const id = lerId(formData);
-  const para = lerParaQuem(formData);
-  const resultado = await gerarCodigoDeAcesso(session, id, para);
+  const resultado = await gerarCodigoDeAcesso(session, id, lerParaQuem(formData));
   if (!resultado.ok) return { erro: ERRO_DE_CODIGO[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);
-  return { aviso: para === "responsaveis" ? avisoDoCodigoDosResponsaveis(resultado.value) : avisoDoCodigo(resultado.value) };
+  return { aviso: avisoDoCodigoGerado(resultado.value) };
 }
 
 export async function adicionarResponsavelAction(
@@ -199,7 +231,7 @@ export async function adicionarResponsavelAction(
   if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);
-  return { aviso: `${lido.dados.name} agora acompanha este paciente. ${avisoDoCodigoDosResponsaveis(resultado.value.codigo)}` };
+  return { aviso: `${lido.dados.name} agora acompanha este paciente. ${avisoDoCodigoDosResponsaveis(resultado.value.codigos)}` };
 }
 
 export async function atualizarResponsavelAction(
@@ -216,9 +248,9 @@ export async function atualizarResponsavelAction(
   if (!resultado.ok) return { erro: ERRO_DE_RESPONSAVEL[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);
-  const { codigo } = resultado.value;
+  const { codigos } = resultado.value;
   return {
-    aviso: codigo ? `Dados salvos. O número antigo perdeu o acesso. ${avisoDoCodigoDosResponsaveis(codigo)}` : "Dados salvos.",
+    aviso: codigos ? `Dados salvos. O número antigo perdeu o acesso. ${avisoDoCodigoDosResponsaveis(codigos)}` : "Dados salvos.",
   };
 }
 

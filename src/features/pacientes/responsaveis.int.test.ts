@@ -9,6 +9,7 @@ import {
   atualizarResponsavel,
   encerrarSessoesDoResponsavel,
   removerResponsavel,
+  type CodigosDosResponsaveis,
 } from "./responsaveis";
 
 const AGORA = new Date("2026-11-20T15:00:00Z");
@@ -18,6 +19,11 @@ const DA_FILHA = "+5562900000077";
 const DA_OUTRA_FILHA = "+5562900000078";
 const DO_NETO = "+5562900000079";
 const NOVO_DA_FILHA = "+5562900000066";
+
+function compartilhadoDe(codigos: CodigosDosResponsaveis | null) {
+  if (!codigos?.compartilhado) throw new Error("esperava o código compartilhado");
+  return codigos.compartilhado;
+}
 
 describe("responsáveis", () => {
   let admin: Ator;
@@ -49,9 +55,9 @@ describe("responsáveis", () => {
 
   describe("adicionar", () => {
     it("adicionar gera um código novo para todos os responsáveis", async () => {
-      const { codigo: antigo } = await adicionar(mae);
+      const antigo = compartilhadoDe((await adicionar(mae)).codigos);
 
-      const { codigo } = await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+      const codigo = compartilhadoDe((await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha")).codigos);
 
       if (antigo.code !== codigo.code) {
         expect(await entrar(DA_FILHA, antigo.code)).toMatchObject({ status: "invalid" });
@@ -60,6 +66,39 @@ describe("responsáveis", () => {
       expect(await entrar(DA_OUTRA_FILHA, codigo.code)).toMatchObject({ status: "ok", patients: [{ id: mae, acompanha: true }] });
       const auditoria = await db.auditLog.findMany({ where: { action: "paciente.responsavel.adicionar" } });
       expect(JSON.stringify(auditoria)).not.toMatch(/0077|0078|\*{4}/);
+    });
+
+    it("quem acompanha outro paciente recebe um código só dele, e o compartilhado não entra pelo celular dele", async () => {
+      await adicionar(tio);
+      await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+
+      const { codigos } = await adicionar(mae, DA_FILHA, "Ana Filha");
+
+      const compartilhado = compartilhadoDe(codigos);
+      expect(codigos.separados).toMatchObject([{ nome: "Ana Filha" }]);
+      const [daFilha] = codigos.separados;
+      if (!daFilha) throw new Error("esperava o código da Ana");
+      if (daFilha.codigo.code !== compartilhado.code) {
+        expect(await entrar(DA_FILHA, compartilhado.code)).toMatchObject({ status: "invalid" });
+      }
+      expect(await entrar(DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok", patients: [{ id: mae }] });
+      const daAna = await entrar(DA_FILHA, daFilha.codigo.code);
+      expect(daAna.status === "ok" && daAna.patients.map((p) => p.id).sort()).toEqual([mae, tio].sort());
+    });
+
+    it("dar outro vínculo ao número derruba o código compartilhado nele", async () => {
+      await adicionar(mae);
+      const compartilhado = compartilhadoDe((await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha")).codigos);
+
+      const { codigos } = await adicionar(tio, DA_FILHA, "Ana Filha");
+
+      const [daFilha] = codigos.separados;
+      if (!daFilha) throw new Error("esperava o código só da Ana");
+      expect(codigos.compartilhado).toBeNull();
+      if (daFilha.codigo.code !== compartilhado.code) {
+        expect(await entrar(DA_FILHA, compartilhado.code)).toMatchObject({ status: "invalid" });
+      }
+      expect(await entrar(DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok", patients: [{ id: mae }] });
     });
 
     it("adicionar não desconecta quem já entrou", async () => {
@@ -98,7 +137,8 @@ describe("responsáveis", () => {
   describe("remover", () => {
     it("remover não gera código novo", async () => {
       await adicionar(mae);
-      const { guardianId, codigo } = await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+      const { guardianId, codigos } = await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+      const codigo = compartilhadoDe(codigos);
       const desafios = await db.otpChallenge.count();
 
       await removerResponsavel(admin, mae, guardianId, AGORA);
@@ -165,8 +205,7 @@ describe("responsáveis", () => {
     const doNeto = await createPatientSession(mae, DO_NETO, AGORA);
 
     const resultado = await atualizarResponsavel(admin, mae, guardianId, { name: "Ana Filha", phone: NOVO_DA_FILHA }, AGORA);
-    const codigo = resultado.ok ? resultado.value.codigo : null;
-    if (!codigo) throw new Error("esperava um código novo");
+    const codigo = compartilhadoDe(resultado.ok ? resultado.value.codigos : null);
 
     expect(await resolveSession(doNumeroAntigo.token, AGORA)).toBeNull();
     expect(await clinicCodeStatus(DA_FILHA, AGORA)).toBeNull();
@@ -175,6 +214,24 @@ describe("responsáveis", () => {
     }
     expect(await resolveSession(daOutraFilha.token, AGORA)).toMatchObject({ patientId: mae, verifiedPhone: DA_OUTRA_FILHA });
     expect(await resolveSession(doNeto.token, AGORA)).toMatchObject({ patientId: mae, verifiedPhone: DO_NETO });
+  });
+
+  it("trocar o celular do responsável para um número que acompanha outro paciente dá a ele um código só dele", async () => {
+    await adicionar(tio, NOVO_DA_FILHA, "Ana Filha");
+    const { guardianId } = await adicionar(mae);
+    await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+
+    const resultado = await atualizarResponsavel(admin, mae, guardianId, { name: "Ana Filha", phone: NOVO_DA_FILHA }, AGORA);
+    const codigos = resultado.ok ? resultado.value.codigos : null;
+
+    const compartilhado = compartilhadoDe(codigos);
+    const [daFilha] = codigos?.separados ?? [];
+    if (!daFilha) throw new Error("esperava o código só da Ana");
+    if (daFilha.codigo.code !== compartilhado.code) {
+      expect(await entrar(NOVO_DA_FILHA, compartilhado.code)).toMatchObject({ status: "invalid" });
+    }
+    expect(await entrar(DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok" });
+    expect(await entrar(NOVO_DA_FILHA, daFilha.codigo.code)).toMatchObject({ status: "ok" });
   });
 
   it("encerrar sessões do responsável derruba o número em todos os pacientes, e o vínculo fica", async () => {

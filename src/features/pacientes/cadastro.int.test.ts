@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Ator } from "@/features/agenda/consultas";
-import { clinicCodeStatus, verifyOtp } from "@/features/auth/otp";
+import { clinicCodeStatus, verifyOtp, type CodigoEmitido } from "@/features/auth/otp";
 import { createPatientSession } from "@/features/auth/sessao";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, resetDb } from "@/test/db";
 import { atualizarPaciente, criarPaciente, gerarCodigoDeAcesso } from "./cadastro";
+import type { CodigosDosResponsaveis } from "./responsaveis";
 
 const TELEFONE = "+5562900000001";
 const OUTRO_TELEFONE = "+5562900000002";
@@ -22,6 +23,16 @@ const MARIA_COM_FILHAS = {
 function exigir<T>(valor: T | null): T {
   if (valor === null) throw new Error("esperava um código");
   return valor;
+}
+
+function compartilhadoDe(codigos: CodigosDosResponsaveis | null): CodigoEmitido {
+  return exigir(exigir(codigos).compartilhado);
+}
+
+function separadoDe(codigos: CodigosDosResponsaveis | null, nome: string): CodigoEmitido {
+  const separado = exigir(codigos).separados.find((s) => s.nome === nome);
+  if (!separado) throw new Error(`esperava o código só de ${nome}`);
+  return separado.codigo;
 }
 
 const entrar = (phone: string, code: string) => verifyOtp({ phone, code, ip: null });
@@ -44,6 +55,18 @@ describe("código de acesso do paciente", () => {
   const cadastrarComCodigo = async (dados: Parameters<typeof criarPaciente>[1] = MARIA) => {
     const { id, codigos } = await cadastrar(dados);
     return { id, codigo: exigir(codigos.paciente) };
+  };
+
+  const gerarDoPaciente = async (id: string): Promise<CodigoEmitido> => {
+    const novo = await gerarCodigoDeAcesso(admin, id, "paciente");
+    if (!novo.ok || novo.value.para !== "paciente") throw new Error("esperava gerar o código do paciente");
+    return novo.value.codigo;
+  };
+
+  const gerarDosResponsaveis = async (id: string): Promise<CodigosDosResponsaveis> => {
+    const novo = await gerarCodigoDeAcesso(admin, id, "responsaveis");
+    if (!novo.ok || novo.value.para !== "responsaveis") throw new Error("esperava gerar o código dos responsáveis");
+    return novo.value.codigos;
   };
 
   const retratoDasSessoes = () => db.session.findMany({ orderBy: { id: "asc" } });
@@ -74,50 +97,46 @@ describe("código de acesso do paciente", () => {
   it("registra cada novo código na auditoria, sem o código nem o telefone", async () => {
     const { id } = await cadastrar();
 
-    const novo = await gerarCodigoDeAcesso(admin, id);
-    if (!novo.ok) throw new Error("esperava gerar o código");
+    const novo = await gerarDoPaciente(id);
 
     const registros = await geracoesNaAuditoria();
     expect(registros).toMatchObject([{ actorUserId: admin.userId, entityType: "Patient", entityId: id }]);
-    expect(registros.map((r) => r.details)).toEqual([{ para: "paciente", validoAte: novo.value.expiresAt.toISOString() }]);
-    expect(JSON.stringify(registros)).not.toContain(novo.value.code);
+    expect(registros.map((r) => r.details)).toEqual([{ para: "paciente", validoAte: novo.expiresAt.toISOString() }]);
+    expect(JSON.stringify(registros)).not.toContain(novo.code);
     expect(JSON.stringify(registros)).not.toMatch(/0001/);
   });
 
   it("registra o novo código dos responsáveis na auditoria, sem o código nem os telefones", async () => {
     const { id } = await cadastrar(MARIA_COM_FILHAS);
 
-    const novo = await gerarCodigoDeAcesso(admin, id, "responsaveis");
-    if (!novo.ok) throw new Error("esperava gerar o código");
+    const novo = compartilhadoDe(await gerarDosResponsaveis(id));
 
     const registros = await geracoesNaAuditoria();
     expect(registros.map((r) => r.details)).toEqual([
-      { para: "responsaveis", validoAte: novo.value.expiresAt.toISOString(), responsaveis: 2 },
+      { para: "responsaveis", validoAte: novo.expiresAt.toISOString(), responsaveis: 2 },
     ]);
-    expect(JSON.stringify(registros)).not.toContain(novo.value.code);
+    expect(JSON.stringify(registros)).not.toContain(novo.code);
     expect(JSON.stringify(registros)).not.toMatch(/0077|0078/);
   });
 
   it("gera um novo código e invalida o anterior", async () => {
     const { id, codigo: antigo } = await cadastrarComCodigo();
 
-    const novo = await gerarCodigoDeAcesso(admin, id);
-    if (!novo.ok) throw new Error("esperava gerar o código");
+    const novo = await gerarDoPaciente(id);
 
-    if (antigo.code !== novo.value.code) {
+    if (antigo.code !== novo.code) {
       expect(await verifyOtp({ phone: TELEFONE, code: antigo.code, ip: null })).toMatchObject({ status: "invalid" });
     }
-    expect(await verifyOtp({ phone: TELEFONE, code: novo.value.code, ip: null })).toMatchObject({ status: "ok" });
+    expect(await verifyOtp({ phone: TELEFONE, code: novo.code, ip: null })).toMatchObject({ status: "ok" });
   });
 
   it("gera código que vale para o casal no mesmo celular", async () => {
     await cadastrar();
     const jose = await cadastrar({ name: "José Silva", phone: TELEFONE, responsaveis: [] });
 
-    const codigo = await gerarCodigoDeAcesso(admin, jose.id);
-    if (!codigo.ok) throw new Error("esperava gerar o código");
+    const codigo = await gerarDoPaciente(jose.id);
 
-    const entrada = await verifyOtp({ phone: TELEFONE, code: codigo.value.code, ip: null });
+    const entrada = await verifyOtp({ phone: TELEFONE, code: codigo.code, ip: null });
     expect(entrada.status === "ok" && entrada.patients.map((p) => p.firstName).sort()).toEqual(["José", "Maria"]);
   });
 
@@ -162,8 +181,9 @@ describe("código de acesso do paciente", () => {
     it("com 2 responsáveis: um código do paciente e um só para os responsáveis", async () => {
       const { codigos } = await cadastrar(MARIA_COM_FILHAS);
       const paciente = exigir(codigos.paciente);
-      const responsaveis = exigir(codigos.responsaveis);
+      const responsaveis = compartilhadoDe(codigos.responsaveis);
 
+      expect(codigos.responsaveis?.separados).toEqual([]);
       expect(paciente.expiresAt).toEqual(responsaveis.expiresAt);
       expect(await entrar(TELEFONE_DA_FILHA, responsaveis.code)).toMatchObject({
         status: "ok",
@@ -180,7 +200,7 @@ describe("código de acesso do paciente", () => {
     it("o código dos responsáveis não entra pelo celular do paciente, e vice-versa", async () => {
       const { codigos } = await cadastrar(MARIA_COM_FILHAS);
       const paciente = exigir(codigos.paciente);
-      const responsaveis = exigir(codigos.responsaveis);
+      const responsaveis = compartilhadoDe(codigos.responsaveis);
 
       if (paciente.code !== responsaveis.code) {
         expect(await entrar(TELEFONE, responsaveis.code)).toMatchObject({ status: "invalid" });
@@ -199,6 +219,70 @@ describe("código de acesso do paciente", () => {
 
       expect(await db.patient.findUniqueOrThrow({ where: { id } })).toMatchObject({ phone: null });
       expect(codigos).toEqual({ paciente: null, responsaveis: expect.anything() });
+    });
+
+    it("responsável com outro cadastro recebe um código só dele, e o compartilhado não entra pelo celular dele", async () => {
+      const jose = await cadastrar({ name: "José Silva", phone: OUTRO_TELEFONE, responsaveis: [] });
+
+      const { id, codigos } = await cadastrar({
+        ...MARIA_COM_FILHAS,
+        responsaveis: [...MARIA_COM_FILHAS.responsaveis, { name: "José Silva", phone: OUTRO_TELEFONE }],
+      });
+
+      const compartilhado = compartilhadoDe(codigos.responsaveis);
+      const doJose = separadoDe(codigos.responsaveis, "José Silva");
+      expect(codigos.responsaveis?.separados).toHaveLength(1);
+      if (doJose.code !== compartilhado.code) {
+        expect(await entrar(OUTRO_TELEFONE, compartilhado.code)).toMatchObject({ status: "invalid" });
+      }
+      expect(await entrar(TELEFONE_DA_FILHA, compartilhado.code)).toMatchObject({ status: "ok", patients: [{ id }] });
+      expect(await entrar(TELEFONE_DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok", patients: [{ id }] });
+      const entradaDoJose = await entrar(OUTRO_TELEFONE, doJose.code);
+      expect(entradaDoJose.status === "ok" && entradaDoJose.patients.map((p) => p.id).sort()).toEqual([id, jose.id].sort());
+    });
+
+    it("gerar novo código dos responsáveis mantém separado quem tem outro cadastro, com a mesma auditoria", async () => {
+      await cadastrar({ name: "José Silva", phone: OUTRO_TELEFONE, responsaveis: [] });
+      const { id } = await cadastrar({ ...MARIA, responsaveis: [{ name: "José Silva", phone: OUTRO_TELEFONE }] });
+
+      const codigos = await gerarDosResponsaveis(id);
+
+      expect(codigos.compartilhado).toBeNull();
+      const doJose = separadoDe(codigos, "José Silva");
+      expect(await entrar(OUTRO_TELEFONE, doJose.code)).toMatchObject({ status: "ok" });
+      const registros = await geracoesNaAuditoria();
+      expect(registros.map((r) => r.details)).toEqual([
+        { para: "responsaveis", validoAte: doJose.expiresAt.toISOString(), responsaveis: 1 },
+      ]);
+      expect(JSON.stringify(registros)).not.toContain(doJose.code);
+      expect(JSON.stringify(registros)).not.toMatch(/0002/);
+    });
+
+    it.each([
+      ["vira celular de outro paciente", { name: "Ana Filha", phone: TELEFONE_DA_FILHA, responsaveis: [] }],
+      ["vira responsável de outro paciente", { name: "Raimundo Costa", phone: null, responsaveis: [{ name: "Ana Filha", phone: TELEFONE_DA_FILHA }] }],
+    ] as const)("o código compartilhado deixa de valer no número que %s", async (_caso, outro) => {
+      const { codigos } = await cadastrar(MARIA_COM_FILHAS);
+      const compartilhado = compartilhadoDe(codigos.responsaveis);
+
+      const depois = await cadastrar({ ...outro, responsaveis: [...outro.responsaveis] });
+
+      const novoDaFilha = depois.codigos.paciente ?? separadoDe(depois.codigos.responsaveis, "Ana Filha");
+      if (novoDaFilha.code !== compartilhado.code) {
+        expect(await entrar(TELEFONE_DA_FILHA, compartilhado.code)).toMatchObject({ status: "invalid" });
+      }
+      expect(await entrar(TELEFONE_DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok" });
+    });
+
+    it("trocar o celular de um paciente para o número de um responsável derruba o código pendente nele", async () => {
+      const { codigos } = await cadastrar(MARIA_COM_FILHAS);
+      const compartilhado = compartilhadoDe(codigos.responsaveis);
+      const jose = await cadastrar({ name: "José Silva", phone: OUTRO_TELEFONE, responsaveis: [] });
+
+      await atualizarPaciente(admin, jose.id, { name: "José Silva", phone: TELEFONE_DA_FILHA });
+
+      expect(await entrar(TELEFONE_DA_FILHA, compartilhado.code)).toEqual({ status: "expired" });
+      expect(await entrar(TELEFONE_DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok" });
     });
 
     it("cadastra paciente sem responsáveis só com o código do paciente", async () => {
@@ -229,19 +313,18 @@ describe("código de acesso do paciente", () => {
 
     it("gerar novo código dos responsáveis invalida o anterior de quem não entrou e não mexe nas sessões", async () => {
       const { id, codigos } = await cadastrar(MARIA_COM_FILHAS);
-      const antigo = exigir(codigos.responsaveis);
+      const antigo = compartilhadoDe(codigos.responsaveis);
       expect(await entrar(TELEFONE_DA_FILHA, antigo.code)).toMatchObject({ status: "ok" });
       await createPatientSession(id, TELEFONE_DA_FILHA);
       const antes = await retratoDasSessoes();
 
-      const novo = await gerarCodigoDeAcesso(admin, id, "responsaveis");
-      if (!novo.ok) throw new Error("esperava gerar o código");
+      const novo = compartilhadoDe(await gerarDosResponsaveis(id));
 
-      if (antigo.code !== novo.value.code) {
+      if (antigo.code !== novo.code) {
         expect(await entrar(TELEFONE_DA_OUTRA_FILHA, antigo.code)).toMatchObject({ status: "invalid" });
       }
-      expect(await entrar(TELEFONE_DA_OUTRA_FILHA, novo.value.code)).toMatchObject({ status: "ok" });
-      expect(await entrar(TELEFONE_DA_FILHA, novo.value.code)).toMatchObject({ status: "ok" });
+      expect(await entrar(TELEFONE_DA_OUTRA_FILHA, novo.code)).toMatchObject({ status: "ok" });
+      expect(await entrar(TELEFONE_DA_FILHA, novo.code)).toMatchObject({ status: "ok" });
       expect(await retratoDasSessoes()).toEqual(antes);
       expect(await clinicCodeStatus(TELEFONE)).not.toBeNull();
     });
