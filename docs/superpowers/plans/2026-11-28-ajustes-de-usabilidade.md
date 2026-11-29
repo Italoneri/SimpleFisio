@@ -78,14 +78,14 @@ Situações que o spec implica, que nenhum teste "natural" cobre e que mais pode
 
 ---
 
-### Tarefa 0: branch e plano
+### Task 0: branch e plano
 
 - [ ] **Passo 1:** `git switch -c feat/ajustes-usabilidade` (a partir de `feat/ajustes-clinica`).
 - [ ] **Passo 2:** commit deste plano: `git add docs/superpowers/plans/2026-11-28-ajustes-de-usabilidade.md && git commit -m "docs: add plan for staff panel usability changes"`.
 
 ---
 
-### Tarefa 1: busca sem acento (`feat: search patients ignoring accents`)
+### Task 1: busca sem acento (`feat: search patients ignoring accents`)
 
 **Arquivos:**
 - Criar: `src/lib/busca.ts`, `src/lib/busca.test.ts`
@@ -163,7 +163,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 2: busca enquanto digita (`feat: filter patients as you type`)
+### Task 2: busca enquanto digita (`feat: filter patients as you type`)
 
 **Arquivos:**
 - Criar: `src/app/(equipe)/admin/pacientes/BuscaDePacientes.tsx` (cliente)
@@ -198,7 +198,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 3: cadastro em página própria (`feat: move patient sign-up to its own page`)
+### Task 3: cadastro em página própria (`feat: move patient sign-up to its own page`)
 
 **Arquivos:**
 - Criar: `src/app/(equipe)/admin/pacientes/novo/page.tsx`
@@ -233,7 +233,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 4: dois códigos de entrada (`feat: share one login code among guardians`)
+### Task 4: dois códigos de entrada (`feat: share one login code among guardians`)
 
 **Arquivos:**
 - Modificar: `src/features/auth/otp.ts` (+ `issueSharedClinicCode`), `src/features/auth/otp.int.test.ts`
@@ -285,7 +285,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 5: combobox em "Nova consulta" (`feat: search patient by name when scheduling`)
+### Task 5: combobox em "Nova consulta" (`feat: search patient by name when scheduling`)
 
 **Arquivos:**
 - Criar: `src/components/EscolherPaciente.tsx` (cliente)
@@ -320,7 +320,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 6: medir e corrigir a lentidão (`perf: add loading states and fix slow pages`)
+### Task 6: medir e corrigir a lentidão (`perf: add loading states and fix slow pages`)
 
 **Arquivos:**
 - Criar: `scripts/medir-navegacao.ts`
@@ -365,7 +365,7 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 ---
 
-### Tarefa 7: documentação (`docs: update docs for usability changes`)
+### Task 7: documentação (`docs: update docs for usability changes`)
 
 **Arquivos:**
 - Modificar: `README.md`, `docs/requisitos.md`, `docs/superpowers/specs/2026-11-16-codigo-de-acesso-do-paciente-design.md`, `docs/superpowers/specs/2026-11-27-ajustes-apos-conversa-com-a-clinica-design.md`
