@@ -21,7 +21,9 @@ type NovaConsulta = { paciente: string; dia: string; hora: string };
 
 async function preencherConsulta(page: Page, consulta: NovaConsulta): Promise<void> {
   await page.goto(`/admin/agenda/nova?dia=${consulta.dia}`);
-  await page.getByLabel("Paciente").selectOption({ label: consulta.paciente });
+  const campo = page.getByRole("combobox", { name: "Paciente" });
+  await campo.fill(consulta.paciente);
+  await campo.press("Enter");
   await page.getByLabel("Dia (ou primeiro dia da repetição)").fill(consulta.dia);
   await page.getByLabel("Horário").fill(consulta.hora);
 }
@@ -362,6 +364,64 @@ test.describe("painel do admin", () => {
     await expect(secao.getByRole("status")).toContainText("Novo código dos responsáveis:");
     await expect(secao.getByRole("status")).toContainText("Quem já entrou continua conectado");
     await esperarSemViolacoesDeAcessibilidade(page);
+  });
+
+  test("agenda escolhendo o paciente só pelo teclado, sem acento", async ({ page }) => {
+    const dia = diaDaqui(2);
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda/nova?dia=${dia}`);
+    const campo = page.getByRole("combobox", { name: "Paciente" });
+
+    await campo.pressSequentially("antonia");
+    await expect(page.getByRole("option", { name: "Antônia Pereira" })).toHaveAttribute("aria-selected", "true");
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await campo.press("Enter");
+    await expect(campo).toHaveAttribute("aria-expanded", "false");
+    await expect(campo).toHaveValue("Antônia Pereira");
+    await esperarSemViolacoesDeAcessibilidade(page);
+
+    await page.getByLabel("Horário").fill("10:00");
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await page.waitForURL(/\/admin\/agenda\?dia=/);
+    await expect(linhaDe(page, "Antônia Pereira")).toContainText("10h");
+  });
+
+  test("acha por parte do nome e diz quando não há ninguém", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/agenda/nova");
+    const campo = page.getByRole("combobox", { name: "Paciente" });
+
+    await campo.fill("silva");
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await expect(page.getByRole("option", { name: "Maria das Dores Silva" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "José Silva" })).toBeVisible();
+
+    await campo.press("ArrowDown");
+    await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+    await campo.press("ArrowUp");
+    await expect(page.getByRole("option").nth(0)).toHaveAttribute("aria-selected", "true");
+    await campo.press("Escape");
+    await expect(campo).toHaveAttribute("aria-expanded", "false");
+    await campo.press("ArrowDown");
+    await expect(campo).toHaveAttribute("aria-expanded", "true");
+
+    await campo.fill("xyz");
+    await expect(page.getByText("Nenhum paciente com esse nome")).toBeVisible();
+    await expect(page.getByRole("option")).toHaveCount(0);
+  });
+
+  test("recusa agendar sem escolher na lista", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda/nova?dia=${diaDaqui(2)}`);
+    const campo = page.getByRole("combobox", { name: "Paciente" });
+    await campo.fill("Antônia Pereira");
+    await campo.press("Enter");
+
+    await campo.press("Backspace");
+    await page.getByLabel("Horário").fill("10:00");
+    await page.getByRole("button", { name: "Agendar" }).click();
+
+    await expect(alertaDoFormulario(page)).toHaveText("Escolha o paciente na lista.");
   });
 
   test("agenda dois pacientes no mesmo horário, sem limite", async ({ page }) => {

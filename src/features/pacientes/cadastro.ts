@@ -231,14 +231,15 @@ export async function lembretesAtivadosEm(patientId: string): Promise<Date | nul
   return recente?.createdAt ?? null;
 }
 
-/** Pacientes que podem receber consulta, para os campos de seleção da agenda. */
-export function pacientesParaAgendar() {
-  return db.patient.findMany({
+/** Pacientes que podem receber consulta, para o campo de busca da agenda. */
+export async function pacientesParaAgendar(): Promise<{ id: string; name: string }[]> {
+  const pacientes = await db.patient.findMany({
     where: { active: true, anonymizedAt: null },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
     take: 1000,
   });
+  return pacientes.flatMap(({ id, name }) => (name === null ? [] : [{ id, name }]));
 }
 
 export function buscarPaciente(id: string) {

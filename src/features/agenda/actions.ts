@@ -57,7 +57,7 @@ function mensagemDoErro(erro: ErroAgenda): string {
 }
 
 const esquemaAgendar = z.object({
-  patientId: id,
+  patientId: z.string().min(1, "Escolha o paciente na lista.").max(40),
   dia,
   hora,
   diasDaSemana: z.array(z.coerce.number().int().min(0).max(6)).max(7),

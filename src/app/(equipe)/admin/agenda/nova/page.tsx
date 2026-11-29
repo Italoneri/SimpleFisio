@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Campo, Selecao } from "@/components/Campo";
+import { Campo } from "@/components/Campo";
+import { EscolherPaciente } from "@/components/EscolherPaciente";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { agendarAction } from "@/features/agenda/actions";
 import { lerDia } from "@/features/agenda/periodo";
@@ -30,16 +31,7 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
       <p>Cada consulta dura {clinica.defaultDurationMinutes} minutos (ajuste em Configurações).</p>
 
       <FormularioDeAcao acao={agendarAction} rotuloDoBotao="Agendar" rotuloEnviando="Agendando…">
-        <Selecao name="patientId" rotulo="Paciente" required defaultValue="">
-          <option value="" disabled>
-            Escolha o paciente
-          </option>
-          {pacientes.map((paciente) => (
-            <option key={paciente.id} value={paciente.id}>
-              {paciente.name}
-            </option>
-          ))}
-        </Selecao>
+        <EscolherPaciente pacientes={pacientes} />
         <Campo name="dia" rotulo="Dia (ou primeiro dia da repetição)" type="date" defaultValue={dia} required />
         <Campo name="hora" rotulo="Horário" type="time" required />
 
