@@ -355,13 +355,15 @@ No `where` do Prisma, troca `name: { contains… }` por `id: busca ? { in: await
 
 | Transição | Antes | Com `loading.tsx` (até o esqueleto / até o `h1`) | Depois |
 |---|---|---|---|
-| agenda → pacientes | | | |
-| pacientes → ficha | | | |
-| ficha → nova consulta | | | |
-| nova consulta → configurações | | | |
-| início → consultas (paciente) | | | |
-| consultas → histórico (paciente) | | | |
-| histórico → falar (paciente) | | | |
+| agenda → pacientes | 139 | 14 / 367 | 367 |
+| pacientes → ficha | 134 | sem esqueleto / 97 | 97 |
+| ficha → nova consulta (pela agenda, ver nota) | 34 | sem esqueleto / 71 | 71 |
+| nova consulta → configurações | 38 | 2 / 324 | 324 |
+| início → consultas (paciente) | 77 | 13 / 75 | 75 |
+| consultas → histórico (paciente) | 32 | 5 / 308 | 308 |
+| histórico → falar (paciente) | 26 | 4 / 308 | 308 |
+
+Notas: medianas de 3 rodadas, em ms, do clique até o `h1` novo (`scripts/medir-navegacao.ts`, build de produção local, banco local com a demonstração). Nenhuma troca passou de 1 s, então nenhum gargalo foi corrigido: a coluna "Depois" é a medição com `loading.tsx`. Com ele o esqueleto aparece em poucos ms (2 a 14 ms; nas trocas sem esqueleto a resposta chegou antes), mas o `h1` das páginas rápidas passa de cerca de 30 ms para cerca de 315 ms: provavelmente o React segura por 300 ms a troca do esqueleto pelo conteúdo (hipótese, não investigada). O `loading.tsx` do paciente ficou em cada rota do menu (`inicio`, `consultas`, `historico`, `falar`), e não em `(paciente)/loading.tsx` como o plano decidia: com ele em `(paciente)`, `/entrar` mostrava só o esqueleto sem JavaScript (falhava o e2e "o paciente chega à tela do código mesmo assim"). Em rede e banco reais, em que a página já leva mais que isso, o atraso some. A ficha não tem link para agendar: "ficha → nova consulta" é medido pela agenda (ficha → agenda → Nova consulta).
 
 ---
 
