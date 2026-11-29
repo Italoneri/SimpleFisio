@@ -93,6 +93,23 @@ export async function issueClinicCode(
   return { code, expiresAt };
 }
 
+/**
+ * Um código só para vários celulares (os responsáveis de um paciente): sorteado uma vez e gravado
+ * como hash em cada número, todos com a mesma validade. Cada celular usa o código uma vez.
+ */
+export async function issueSharedClinicCode(
+  tx: Tx,
+  input: { phones: readonly [string, ...string[]]; agora?: Date; gerarCodigo?: () => string },
+): Promise<CodigoEmitido> {
+  const agora = input.agora ?? new Date();
+  const code = (input.gerarCodigo ?? gerarCodigoAleatorio)();
+  const [primeiro, ...resto] = input.phones;
+
+  const emitido = await issueClinicCode(tx, { phone: primeiro, agora, gerarCodigo: () => code });
+  for (const phone of resto) await issueClinicCode(tx, { phone, agora, gerarCodigo: () => code });
+  return emitido;
+}
+
 /** Diz se há um código da clínica que ainda pode ser usado, sem revelar o código. */
 export async function clinicCodeStatus(phone: string, agora = new Date()): Promise<{ expiresAt: Date } | null> {
   const desafio = await db.otpChallenge.findFirst({

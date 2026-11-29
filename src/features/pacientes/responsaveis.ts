@@ -1,6 +1,11 @@
 import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
-import { invalidateClinicCodes, issueClinicCode, pacientesDoTelefone, type CodigoEmitido } from "@/features/auth/otp";
+import {
+  invalidateClinicCodes,
+  issueSharedClinicCode,
+  pacientesDoTelefone,
+  type CodigoEmitido,
+} from "@/features/auth/otp";
 import { MAX_RESPONSAVEIS } from "@/features/pacientes/limiteDeResponsaveis";
 import { db, type Tx } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
@@ -58,6 +63,17 @@ export async function retirarAcessoDoNumero(
   return { sessoes: sessoes.count, aparelhos: aparelhos.count };
 }
 
+/** O código único dos responsáveis: o mesmo em todos os celulares, e o anterior deixa de valer. */
+export async function emitirCodigoDosResponsaveis(
+  tx: Tx,
+  phones: readonly string[],
+  agora: Date,
+): Promise<CodigoEmitido | null> {
+  const [primeiro, ...resto] = phones;
+  if (primeiro === undefined) return null;
+  return issueSharedClinicCode(tx, { phones: [primeiro, ...resto], agora });
+}
+
 export function listarResponsaveis(patientId: string) {
   return db.patientGuardian.findMany({
     where: { patientId },
@@ -81,7 +97,7 @@ type Auditoria = { actor: Ator; patientId: string; action: string; details?: Rec
 const auditar = (tx: Tx, { actor, patientId, action, details }: Auditoria): Promise<void> =>
   registrarAuditoria(tx, { actorUserId: actor.userId, action, entityType: "Patient", entityId: patientId, details });
 
-/** Acrescenta um responsável e gera o código de entrada do número dele (mostrado uma vez só). */
+/** Acrescenta um responsável e gera um novo código dos responsáveis, para todos (mostrado uma vez só). */
 export async function adicionarResponsavel(
   actor: Ator,
   patientId: string,
@@ -97,7 +113,10 @@ export async function adicionarResponsavel(
     if (erro) return err(erro);
 
     const criado = await tx.patientGuardian.create({ data: { patientId, ...dados }, select: { id: true } });
-    const codigo = await issueClinicCode(tx, { phone: dados.phone, agora });
+    const codigo = await issueSharedClinicCode(tx, {
+      phones: [dados.phone, ...paciente.guardians.map((g) => g.phone)],
+      agora,
+    });
     await auditar(tx, {
       actor,
       patientId,
@@ -108,7 +127,7 @@ export async function adicionarResponsavel(
   });
 }
 
-/** Troca nome ou celular. Celular novo: o antigo perde o acesso e o novo recebe um código. */
+/** Troca nome ou celular. Celular novo: o antigo perde o acesso e todos recebem um novo código dos responsáveis. */
 export async function atualizarResponsavel(
   actor: Ator,
   patientId: string,
@@ -129,7 +148,8 @@ export async function atualizarResponsavel(
     await tx.patientGuardian.update({ where: { id: guardianId }, data: dados });
     const telefoneMudou = atual.phone !== dados.phone;
     if (telefoneMudou) await retirarAcessoDoNumero(tx, patientId, atual.phone, agora);
-    const codigo = telefoneMudou ? await issueClinicCode(tx, { phone: dados.phone, agora }) : null;
+    const outros = paciente.guardians.filter((g) => g.id !== guardianId).map((g) => g.phone);
+    const codigo = telefoneMudou ? await issueSharedClinicCode(tx, { phones: [dados.phone, ...outros], agora }) : null;
     await auditar(tx, { actor, patientId, action: "paciente.responsavel.atualizar", details: { telefoneMudou } });
     return ok({ codigo });
   });

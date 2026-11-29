@@ -15,6 +15,9 @@ const AGORA = new Date("2026-11-20T15:00:00Z");
 const DA_MAE = "+5562900000001";
 const DO_TIO = "+5562900000002";
 const DA_FILHA = "+5562900000077";
+const DA_OUTRA_FILHA = "+5562900000078";
+const DO_NETO = "+5562900000079";
+const NOVO_DA_FILHA = "+5562900000066";
 
 describe("responsáveis", () => {
   let admin: Ator;
@@ -35,21 +38,38 @@ describe("responsáveis", () => {
     return resultado.value;
   }
 
+  const entrar = (phone: string, code: string) => verifyOtp({ phone, code, ip: null }, { agora: AGORA });
+
+  const retratoDasSessoes = () => db.session.findMany({ orderBy: { id: "asc" } });
+
   const inscrever = (patientId: string, viaPhone: string, aparelho: string) =>
     db.pushSubscription.create({
       data: { patientId, endpoint: `https://fcm.googleapis.com/x/${aparelho}`, p256dh: "p", auth: "a", viaPhone },
     });
 
   describe("adicionar", () => {
-    it("gera o código do número do responsável, que entra vendo o paciente", async () => {
-      const { codigo } = await adicionar(mae);
+    it("adicionar gera um código novo para todos os responsáveis", async () => {
+      const { codigo: antigo } = await adicionar(mae);
 
-      expect(await verifyOtp({ phone: DA_FILHA, code: codigo.code, ip: null }, { agora: AGORA })).toMatchObject({
-        status: "ok",
-        patients: [{ id: mae, acompanha: true }],
-      });
-      const auditoria = await db.auditLog.findFirstOrThrow({ where: { action: "paciente.responsavel.adicionar" } });
-      expect(JSON.stringify(auditoria.details)).not.toMatch(/0077|\*{4}/);
+      const { codigo } = await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+
+      if (antigo.code !== codigo.code) {
+        expect(await entrar(DA_FILHA, antigo.code)).toMatchObject({ status: "invalid" });
+      }
+      expect(await entrar(DA_FILHA, codigo.code)).toMatchObject({ status: "ok", patients: [{ id: mae, acompanha: true }] });
+      expect(await entrar(DA_OUTRA_FILHA, codigo.code)).toMatchObject({ status: "ok", patients: [{ id: mae, acompanha: true }] });
+      const auditoria = await db.auditLog.findMany({ where: { action: "paciente.responsavel.adicionar" } });
+      expect(JSON.stringify(auditoria)).not.toMatch(/0077|0078|\*{4}/);
+    });
+
+    it("adicionar não desconecta quem já entrou", async () => {
+      await adicionar(mae);
+      await createPatientSession(mae, DA_FILHA, AGORA);
+      const antes = await retratoDasSessoes();
+
+      await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+
+      expect(await retratoDasSessoes()).toEqual(antes);
     });
 
     it("aceita até 3 responsáveis", async () => {
@@ -76,6 +96,17 @@ describe("responsáveis", () => {
   });
 
   describe("remover", () => {
+    it("remover não gera código novo", async () => {
+      await adicionar(mae);
+      const { guardianId, codigo } = await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+      const desafios = await db.otpChallenge.count();
+
+      await removerResponsavel(admin, mae, guardianId, AGORA);
+
+      expect(await db.otpChallenge.count()).toBe(desafios);
+      expect(await entrar(DA_FILHA, codigo.code)).toMatchObject({ status: "ok" });
+    });
+
     it("vendo A, removido de A: a sessão passa para B e o código pendente continua", async () => {
       const { guardianId } = await adicionar(mae);
       await adicionar(tio);
@@ -125,15 +156,25 @@ describe("responsáveis", () => {
     });
   });
 
-  it("trocar o celular do responsável: o antigo perde o acesso e o novo recebe um código", async () => {
+  it("trocar o celular do responsável: o antigo perde o acesso, os três recebem o mesmo código e quem entrou continua", async () => {
     const { guardianId } = await adicionar(mae);
-    const { token } = await createPatientSession(mae, DA_FILHA, AGORA);
+    await adicionar(mae, DA_OUTRA_FILHA, "Bia Filha");
+    await adicionar(mae, DO_NETO, "Caio Neto");
+    const doNumeroAntigo = await createPatientSession(mae, DA_FILHA, AGORA);
+    const daOutraFilha = await createPatientSession(mae, DA_OUTRA_FILHA, AGORA);
+    const doNeto = await createPatientSession(mae, DO_NETO, AGORA);
 
-    const resultado = await atualizarResponsavel(admin, mae, guardianId, { name: "Ana Filha", phone: "+5562900000066" }, AGORA);
+    const resultado = await atualizarResponsavel(admin, mae, guardianId, { name: "Ana Filha", phone: NOVO_DA_FILHA }, AGORA);
+    const codigo = resultado.ok ? resultado.value.codigo : null;
+    if (!codigo) throw new Error("esperava um código novo");
 
-    expect(resultado.ok && resultado.value.codigo?.code).toMatch(/^\d{6}$/);
-    expect(await resolveSession(token, AGORA)).toBeNull();
+    expect(await resolveSession(doNumeroAntigo.token, AGORA)).toBeNull();
     expect(await clinicCodeStatus(DA_FILHA, AGORA)).toBeNull();
+    for (const phone of [NOVO_DA_FILHA, DA_OUTRA_FILHA, DO_NETO]) {
+      expect(await entrar(phone, codigo.code)).toMatchObject({ status: "ok", patients: [{ id: mae, acompanha: true }] });
+    }
+    expect(await resolveSession(daOutraFilha.token, AGORA)).toMatchObject({ patientId: mae, verifiedPhone: DA_OUTRA_FILHA });
+    expect(await resolveSession(doNeto.token, AGORA)).toMatchObject({ patientId: mae, verifiedPhone: DO_NETO });
   });
 
   it("encerrar sessões do responsável derruba o número em todos os pacientes, e o vínculo fica", async () => {

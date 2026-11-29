@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { somarMinutos } from "@/lib/datas";
 import { criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
-import { clinicCodeStatus, issueClinicCode, verifyOtp } from "./otp";
+import { createPatientSession } from "./sessao";
+import { clinicCodeStatus, issueClinicCode, issueSharedClinicCode, verifyOtp } from "./otp";
 
 const TELEFONE = "+5562900000001";
+const OUTRO_TELEFONE = "+5562900000002";
 const DESCONHECIDO = "+5562900000555";
 const IP = "203.0.113.7";
 const AGORA = new Date("2026-11-20T15:00:00Z");
@@ -115,6 +117,32 @@ describe("código da clínica", () => {
     await emitir(TELEFONE, AGORA, "012345");
 
     expect(await conferir(digitado)).toMatchObject({ status: "ok" });
+  });
+
+  it("emite o mesmo código para vários celulares, cada um usa uma vez", async () => {
+    await criarPaciente("José Silva", OUTRO_TELEFONE);
+
+    const { code } = await db.$transaction((tx) =>
+      issueSharedClinicCode(tx, { phones: [TELEFONE, OUTRO_TELEFONE], agora: AGORA }),
+    );
+
+    expect(await conferir(code)).toMatchObject({ status: "ok", patients: [{ firstName: "Maria" }] });
+    expect(await conferir(code, { phone: OUTRO_TELEFONE })).toMatchObject({ status: "ok", patients: [{ firstName: "José" }] });
+    expect(await conferir(code)).toEqual({ status: "expired" });
+  });
+
+  it("emitir código não mexe em nenhuma sessão", async () => {
+    const jose = await criarPaciente("José Silva", OUTRO_TELEFONE);
+    const maria = await db.patient.findFirstOrThrow({ where: { phone: TELEFONE } });
+    await createPatientSession(maria.id, TELEFONE, AGORA);
+    await createPatientSession(jose.id, OUTRO_TELEFONE, AGORA);
+    const retrato = () => db.session.findMany({ orderBy: { id: "asc" } });
+    const antes = await retrato();
+
+    await emitir();
+    await db.$transaction((tx) => issueSharedClinicCode(tx, { phones: [TELEFONE, OUTRO_TELEFONE], agora: AGORA }));
+
+    expect(await retrato()).toEqual(antes);
   });
 
   it("guarda só o hash do código", async () => {

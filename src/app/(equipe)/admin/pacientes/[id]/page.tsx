@@ -60,55 +60,85 @@ const FERRAMENTAS: readonly Ferramenta[] = [
   },
 ];
 
-type Numero = { para: string; rotulo: string; phone: string };
+type Responsavel = { id: string; name: string; phone: string };
 
-/** Código de entrada de um número: diz se há código ativo e deixa gerar outro, sem mostrar o atual. */
-async function CodigoDoNumero({ patientId, numero }: { patientId: string; numero: Numero }) {
-  const ativo = await clinicCodeStatus(numero.phone);
+/** Diz se há código ativo e deixa gerar outro, sem mostrar o atual. */
+async function CodigoDoPaciente({ patientId, phone }: { patientId: string; phone: string }) {
+  const ativo = await clinicCodeStatus(phone);
   return (
-    <li className="flex flex-col gap-2 border-t-2 border-borda pt-3 first:border-t-0 first:pt-0">
-      <p className="font-bold">
-        {numero.rotulo} · {formatPhoneDisplay(numero.phone)}
-      </p>
+    <div className="flex flex-col gap-2 border-t-2 border-borda pt-3">
+      <h3 className="font-bold">Código do paciente</h3>
+      <p>Celular: {formatPhoneDisplay(phone)}</p>
       <p>{ativo ? `Há um código ativo, válido até ${formatDiaEHora(ativo.expiresAt)}.` : "Nenhum código ativo."}</p>
       <FormularioDeAcao
         acao={gerarCodigoAction}
-        rotuloDoBotao="Gerar novo código"
+        rotuloDoBotao="Gerar novo código do paciente"
         rotuloEnviando="Gerando…"
         variante="secundario"
       >
         <input type="hidden" name="id" value={patientId} />
-        <input type="hidden" name="para" value={numero.para} />
+        <input type="hidden" name="para" value="paciente" />
       </FormularioDeAcao>
-    </li>
+    </div>
   );
 }
 
-function CodigosDeEntrada({ patientId, ativo, numeros }: { patientId: string; ativo: boolean; numeros: Numero[] }) {
+/** Quem já entrou gastou o código naquele celular: aparecer sem código ativo é o normal. */
+async function CodigoDosResponsaveis({ patientId, responsaveis }: { patientId: string; responsaveis: Responsavel[] }) {
+  const linhas = await Promise.all(
+    responsaveis.map(async (responsavel) => ({ ...responsavel, ativo: await clinicCodeStatus(responsavel.phone) })),
+  );
+  return (
+    <div className="flex flex-col gap-2 border-t-2 border-borda pt-3">
+      <h3 className="font-bold">Código dos responsáveis</h3>
+      <ul className="flex flex-col gap-1">
+        {linhas.map(({ id, name, phone, ativo }) => (
+          <li key={id}>
+            {name} · {formatPhoneDisplay(phone)}:{" "}
+            {ativo
+              ? `há um código ativo, válido até ${formatDiaEHora(ativo.expiresAt)}.`
+              : "nenhum código ativo. Se já entrou, está tudo certo."}
+          </li>
+        ))}
+      </ul>
+      <FormularioDeAcao
+        acao={gerarCodigoAction}
+        rotuloDoBotao="Gerar novo código dos responsáveis"
+        rotuloEnviando="Gerando…"
+        variante="secundario"
+      >
+        <input type="hidden" name="id" value={patientId} />
+        <input type="hidden" name="para" value="responsaveis" />
+      </FormularioDeAcao>
+    </div>
+  );
+}
+
+type Contatos = { patientId: string; ativo: boolean; phone: string | null; responsaveis: Responsavel[] };
+
+function CodigosDeEntrada({ patientId, ativo, phone, responsaveis }: Contatos) {
   return (
     <section aria-labelledby="codigo" className="flex flex-col gap-3 rounded-xl border-2 border-borda p-4">
       <h2 id="codigo" className="text-lg font-bold">
         Códigos de entrada
       </h2>
       <p>
-        Cada pessoa digita o próprio celular no aplicativo e depois o código daquele número. O código vale por 24
-        horas, só uma vez. Quem divide o mesmo número usa o mesmo código. Não dá para ver de novo um código já
-        gerado: se a pessoa perdeu, gere outro e o anterior deixa de valer.
+        O paciente tem um código só dele. Os responsáveis usam um código só, o mesmo para todos. Cada pessoa digita o
+        próprio celular no aplicativo e depois o código. O código vale por 24 horas e só pode ser usado uma vez em cada
+        celular. Não dá para ver de novo um código já gerado: se alguém perdeu, gere outro. Gerar outro não desconecta
+        quem já entrou.
       </p>
       {ativo ? (
-        <ul className="flex flex-col gap-3">
-          {numeros.map((numero) => (
-            <CodigoDoNumero key={numero.para} patientId={patientId} numero={numero} />
-          ))}
-        </ul>
+        <>
+          {phone ? <CodigoDoPaciente patientId={patientId} phone={phone} /> : null}
+          {responsaveis.length > 0 ? <CodigoDosResponsaveis patientId={patientId} responsaveis={responsaveis} /> : null}
+        </>
       ) : (
         <p className="font-bold">Paciente inativo não recebe código.</p>
       )}
     </section>
   );
 }
-
-type Responsavel = { id: string; name: string; phone: string };
 
 function Responsaveis({ patientId, responsaveis }: { patientId: string; responsaveis: Responsavel[] }) {
   return (
@@ -162,7 +192,7 @@ function Responsaveis({ patientId, responsaveis }: { patientId: string; responsa
       {responsaveis.length < MAX_RESPONSAVEIS ? (
         <div className="flex flex-col gap-3 border-t-2 border-borda pt-4">
           <h3 className="font-bold">Adicionar responsável</h3>
-          <p>Ao adicionar, aparece o código de entrada do celular do responsável.</p>
+          <p>Ao adicionar, aparece um novo código dos responsáveis, que vale para todos eles.</p>
           <FormularioDeAcao acao={adicionarResponsavelAction} rotuloDoBotao="Adicionar responsável" rotuloEnviando="Adicionando…">
             <input type="hidden" name="id" value={patientId} />
             <Campo name="nome" id="novo-responsavel-nome" rotulo="Nome do novo responsável" autoComplete="off" required />
@@ -226,10 +256,6 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
     listarResponsaveis(paciente.id),
     lembretesAtivadosEm(paciente.id),
   ]);
-  const numeros: Numero[] = [
-    ...(paciente.phone ? [{ para: "paciente", rotulo: "Celular do paciente", phone: paciente.phone }] : []),
-    ...responsaveis.map((r) => ({ para: r.id, rotulo: `Responsável: ${r.name}`, phone: r.phone })),
-  ];
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -256,7 +282,12 @@ export default async function PaginaPaciente({ params }: PageProps<"/admin/pacie
         </FormularioDeAcao>
       </section>
 
-      <CodigosDeEntrada patientId={paciente.id} ativo={paciente.active} numeros={numeros} />
+      <CodigosDeEntrada
+        patientId={paciente.id}
+        ativo={paciente.active}
+        phone={paciente.phone}
+        responsaveis={responsaveis}
+      />
       <Responsaveis patientId={paciente.id} responsaveis={responsaveis} />
       <Privacidade patientId={paciente.id} temCelular={paciente.phone !== null} />
 

@@ -6,7 +6,14 @@ import type { Prisma } from "@/generated/prisma/client";
 import { escaparParaLike } from "@/lib/busca";
 import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
-import { retirarAcessoDoNumero, validarContatos, type DadosDoResponsavel, type ErroDeContato } from "./responsaveis";
+import {
+  emitirCodigoDosResponsaveis,
+  MAX_RESPONSAVEIS,
+  retirarAcessoDoNumero,
+  validarContatos,
+  type DadosDoResponsavel,
+  type ErroDeContato,
+} from "./responsaveis";
 
 /**
  * Tudo o que guardamos de um paciente (RNF01). Não acrescente campos sem perguntar ao grupo.
@@ -22,11 +29,11 @@ export type ErroDePaciente = ErroDeCadastro | ErroDeContato;
 
 export type ErroDeCodigo = ErroDeCadastro | "inativo";
 
-/** Código de um número, com o nome de quem vai recebê-lo. Aparece para a recepção uma vez só. */
-export type CodigoDoNumero = { para: string; codigo: CodigoEmitido };
+/** Os dois códigos de entrada: o do celular do paciente e um só para todos os responsáveis. */
+export type CodigosDoCadastro = { paciente: CodigoEmitido | null; responsaveis: CodigoEmitido | null };
 
-/** Para quem gerar um código: o celular do próprio paciente ou o de um responsável. */
-export type ParaQuem = "paciente" | { guardianId: string };
+/** Para quem gerar um código: o celular do próprio paciente ou todos os responsáveis. */
+export type ParaQuem = "paciente" | "responsaveis";
 
 export const PACIENTES_POR_PAGINA = 20;
 
@@ -36,53 +43,64 @@ export async function criarPaciente(
   actor: Ator,
   dados: NovoPaciente,
   agora: Date = new Date(),
-): Promise<Result<{ id: string; codigos: CodigoDoNumero[] }, ErroDePaciente>> {
+): Promise<Result<{ id: string; codigos: CodigosDoCadastro }, ErroDePaciente>> {
   if (actor.role !== "ADMIN") return err("proibido");
   const erro = validarContatos(dados.phone, dados.responsaveis);
   if (erro) return err(erro);
 
-  const numeros = [
-    ...(dados.phone ? [{ para: dados.name, phone: dados.phone }] : []),
-    ...dados.responsaveis.map((r) => ({ para: r.name, phone: r.phone })),
-  ];
   const criado = await db.$transaction(async (tx) => {
-    const paciente = await tx.patient.create({
+    const criadoNoBanco = await tx.patient.create({
       data: { name: dados.name, phone: dados.phone, guardians: { create: dados.responsaveis } },
       select: { id: true },
     });
-    const codigos: CodigoDoNumero[] = [];
-    for (const numero of numeros) {
-      codigos.push({ para: numero.para, codigo: await issueClinicCode(tx, { phone: numero.phone, agora }) });
-    }
+    const paciente = dados.phone ? await issueClinicCode(tx, { phone: dados.phone, agora }) : null;
+    const responsaveis = await emitirCodigoDosResponsaveis(tx, dados.responsaveis.map((r) => r.phone), agora);
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.criar",
       entityType: "Patient",
-      entityId: paciente.id,
+      entityId: criadoNoBanco.id,
       details: {
         telefone: telefoneNaAuditoria(dados.phone),
         responsaveis: dados.responsaveis.length,
-        codigoValidoAte: codigos[0]?.codigo.expiresAt.toISOString() ?? null,
+        codigoValidoAte: (paciente ?? responsaveis)?.expiresAt.toISOString() ?? null,
       },
     });
-    return { id: paciente.id, codigos };
+    return { id: criadoNoBanco.id, codigos: { paciente, responsaveis } };
   });
   return ok(criado);
 }
 
-async function telefoneDoCodigo(tx: Tx, patientId: string, para: ParaQuem): Promise<string | null> {
-  if (para === "paciente") {
-    const paciente = await tx.patient.findUnique({ where: { id: patientId }, select: { phone: true } });
-    return paciente?.phone ?? null;
-  }
-  const responsavel = await tx.patientGuardian.findFirst({
-    where: { id: para.guardianId, patientId },
-    select: { phone: true },
-  });
-  return responsavel?.phone ?? null;
+type Emissao = { codigo: CodigoEmitido; details: Record<string, string | number> };
+
+async function emitirCodigoDoPaciente(tx: Tx, patientId: string, agora: Date): Promise<Emissao | null> {
+  const paciente = await tx.patient.findUnique({ where: { id: patientId }, select: { phone: true } });
+  if (!paciente?.phone) return null;
+  const codigo = await issueClinicCode(tx, { phone: paciente.phone, agora });
+  return { codigo, details: { para: "paciente", validoAte: codigo.expiresAt.toISOString() } };
 }
 
-/** Gera um novo código de entrada para um dos números do paciente. O anterior deixa de valer. */
+/** Quem já entrou continua: o código novo não mexe em nenhuma sessão. */
+async function emitirNovoCodigoDosResponsaveis(tx: Tx, patientId: string, agora: Date): Promise<Emissao | null> {
+  const responsaveis = await tx.patientGuardian.findMany({
+    where: { patientId },
+    select: { phone: true },
+    take: MAX_RESPONSAVEIS,
+  });
+  const codigo = await emitirCodigoDosResponsaveis(tx, responsaveis.map((r) => r.phone), agora);
+  if (!codigo) return null;
+  return {
+    codigo,
+    details: { para: "responsaveis", validoAte: codigo.expiresAt.toISOString(), responsaveis: responsaveis.length },
+  };
+}
+
+const EMISSAO_PARA: Record<ParaQuem, (tx: Tx, patientId: string, agora: Date) => Promise<Emissao | null>> = {
+  paciente: emitirCodigoDoPaciente,
+  responsaveis: emitirNovoCodigoDosResponsaveis,
+};
+
+/** Gera um novo código do paciente ou dos responsáveis. O anterior deixa de valer. */
 export async function gerarCodigoDeAcesso(
   actor: Ator,
   patientId: string,
@@ -99,18 +117,17 @@ export async function gerarCodigoDeAcesso(
   if (!paciente.active) return err("inativo");
 
   return db.$transaction(async (tx) => {
-    const phone = await telefoneDoCodigo(tx, patientId, para);
-    if (!phone) return err("nao_encontrado");
+    const emissao = await EMISSAO_PARA[para](tx, patientId, deps.agora ?? new Date());
+    if (!emissao) return err("nao_encontrado");
 
-    const emitido = await issueClinicCode(tx, { phone, agora: deps.agora });
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.gerar_codigo",
       entityType: "Patient",
       entityId: paciente.id,
-      details: { validoAte: emitido.expiresAt.toISOString(), para: para === "paciente" ? "paciente" : "responsavel" },
+      details: emissao.details,
     });
-    return ok(emitido);
+    return ok(emissao.codigo);
   });
 }
 
