@@ -65,7 +65,7 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | Cadastro de paciente em página própria (`/admin/pacientes/novo`), com 1 a 3 responsáveis ("Novo responsável") | `src/app/(equipe)/admin/pacientes/novo/`, `criarPaciente` em `cadastro.ts` | `cadastro.int.test.ts`, `e2e/admin.spec.ts` |
 | Busca de pacientes sem acento e filtro enquanto se digita (`unaccent`, até 1000 ids) | `LIMITE_DA_BUSCA` em `cadastro.ts`, `src/lib/busca.ts`, `BuscaDePacientes.tsx`, migration `unaccent` | `busca.int.test.ts`, `busca.test.ts`, `e2e/admin.spec.ts` |
 | "Nova consulta" escolhe o paciente por nome, sem acento e pelo teclado (até 1000 pacientes no cliente, 50 sugestões) | `src/components/EscolherPaciente.tsx`, `pacientesParaAgendar` em `cadastro.ts` | `busca.test.ts`, `e2e/admin.spec.ts` |
-| Estados de carregamento e medição dos tempos de navegação | `loading.tsx` em `src/app/(equipe)/admin/` e nas rotas do menu do paciente, `scripts/medir-navegacao.ts` | `esperarSemViolacoesDeAcessibilidade` (espera o título) em `e2e/apoio.ts` |
+| Estados de carregamento e medição dos tempos de navegação | `loading.tsx` em `src/app/(equipe)/admin/` e nas rotas do menu do paciente, `scripts/medir-navegacao.ts` | sem teste automatizado |
 | Cadastros de pacientes, equipe (só recepção, sem perfil) e configurações ("Como chegar à recepção") | `src/features/pacientes/cadastro.ts`, `equipe/`, `configuracoes/` | `cadastros.int.test.ts`, `e2e/admin.spec.ts` |
 | Início do paciente leva à recepção: dia, hora e "Venha à recepção da Fisioterapia" | `src/app/(paciente)/inicio/page.tsx` | `e2e/paciente.spec.ts` |
 
