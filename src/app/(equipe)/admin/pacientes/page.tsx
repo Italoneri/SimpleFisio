@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { classesBotaoPequeno } from "@/components/Botao";
-import { Campo, CLASSES_CAMPO } from "@/components/Campo";
+import { Campo } from "@/components/Campo";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { lerTexto } from "@/features/agenda/periodo";
@@ -11,6 +11,7 @@ import { listarPacientes } from "@/features/pacientes/cadastro";
 import { AJUDA_DOS_LEMBRETES, SituacaoDosLembretes } from "@/components/SituacaoDosLembretes";
 import { MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
 import { formatPhoneDisplay } from "@/lib/telefone";
+import { BuscaDePacientes } from "./BuscaDePacientes";
 
 export const metadata: Metadata = { title: "Pacientes" };
 
@@ -71,26 +72,7 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
         <h2 id="lista" className="text-lg font-bold">
           Pacientes cadastrados ({total})
         </h2>
-        <form method="get" className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="busca" className="font-bold">
-              Procurar pelo nome
-            </label>
-            <input
-              id="busca"
-              name="busca"
-              defaultValue={busca ?? ""}
-              className={`${CLASSES_CAMPO} min-h-11 py-1 text-sm`}
-            />
-          </div>
-          <label className="flex min-h-11 items-center gap-2 font-bold">
-            <input type="checkbox" name="semLembretes" value="1" defaultChecked={soSemLembretes} className="size-6" />
-            Só quem não ativou os lembretes
-          </label>
-          <button type="submit" className={classesBotaoPequeno("secundario")}>
-            Procurar
-          </button>
-        </form>
+        <BuscaDePacientes busca={busca ?? ""} soSemLembretes={soSemLembretes} />
         <p className="text-texto-suave">{AJUDA_DOS_LEMBRETES}</p>
 
         {itens.length === 0 ? (

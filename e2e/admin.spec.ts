@@ -146,13 +146,35 @@ test.describe("painel do admin", () => {
     await expect(linhaDe(page, "Antônia Pereira")).toContainText("Não ativado");
 
     await page.getByLabel("Só quem não ativou os lembretes").check();
-    await page.getByRole("button", { name: "Procurar" }).click();
 
     await page.waitForURL(/semLembretes=1/);
     await expect(linhaDe(page, "Maria das Dores Silva")).toHaveCount(0);
     await expect(linhaDe(page, "Antônia Pereira")).toBeVisible();
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarTabelasSemRolagem(page);
+  });
+
+  test("filtra enquanto digita, sem recarregar nem voltar para o topo", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes");
+    await page.evaluate(() => {
+      (window as Window & { semRecarregar?: boolean }).semRecarregar = true;
+    });
+    const campo = page.getByLabel("Procurar pelo nome");
+    await campo.scrollIntoViewIfNeeded();
+    const rolagem = await page.evaluate(() => window.scrollY);
+    expect(rolagem).toBeGreaterThan(0);
+
+    await campo.pressSequentially("antonia");
+
+    await page.waitForURL(/busca=antonia/);
+    await expect(linhaDe(page, "Maria das Dores Silva")).toHaveCount(0);
+    await expect(linhaDe(page, "Antônia Pereira")).toBeVisible();
+    expect(await page.evaluate(() => (window as Window & { semRecarregar?: boolean }).semRecarregar)).toBe(true);
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - rolagem)).toBeLessThanOrEqual(1);
+    await expect(campo).toBeFocused();
+    await expect(page.getByRole("button", { name: "Procurar" })).toHaveCount(0);
   });
 
   test("responde igual ao código errado, tenha o número código da clínica ou não", async ({ page, browser }) => {
