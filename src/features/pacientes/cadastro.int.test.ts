@@ -394,8 +394,20 @@ describe("código de acesso do paciente", () => {
   it("mantém o código quando só o nome muda", async () => {
     const { id } = await cadastrar();
 
-    await atualizarPaciente(admin, id, { name: "Maria D. Souza", phone: TELEFONE });
+    expect(await atualizarPaciente(admin, id, { name: "Maria D. Souza", phone: TELEFONE })).toEqual({
+      ok: true,
+      value: { numeroNovo: false },
+    });
 
     expect(await clinicCodeStatus(TELEFONE)).not.toBeNull();
+  });
+
+  it.each([
+    ["para um número novo", OUTRO_TELEFONE, true],
+    ["para nenhum número", null, false],
+  ] as const)("avisa quando o celular muda %s", async (_caso, phone, numeroNovo) => {
+    const { id } = await cadastrar({ ...MARIA, responsaveis: [{ name: "Ana Filha", phone: TELEFONE_DA_FILHA }] });
+
+    expect(await atualizarPaciente(admin, id, { name: MARIA.name, phone })).toEqual({ ok: true, value: { numeroNovo } });
   });
 });

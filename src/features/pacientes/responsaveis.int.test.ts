@@ -4,6 +4,7 @@ import { clinicCodeStatus, verifyOtp } from "@/features/auth/otp";
 import { createPatientSession, resolveSession } from "@/features/auth/sessao";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
+import { atualizarPaciente, criarPaciente as cadastrarPaciente, gerarCodigoDeAcesso } from "./cadastro";
 import {
   adicionarResponsavel,
   atualizarResponsavel,
@@ -232,6 +233,81 @@ describe("responsáveis", () => {
     }
     expect(await entrar(DA_OUTRA_FILHA, compartilhado.code)).toMatchObject({ status: "ok" });
     expect(await entrar(NOVO_DA_FILHA, daFilha.codigo.code)).toMatchObject({ status: "ok" });
+  });
+
+  describe("número que passa a alcançar outro paciente", () => {
+    const DA_BIA = DA_OUTRA_FILHA;
+
+    async function entrarPeloCelularDaBia() {
+      await adicionar(mae);
+      const compartilhado = compartilhadoDe((await adicionar(mae, DA_BIA, "Bia Filha")).codigos);
+      expect(await entrar(DA_BIA, compartilhado.code)).toMatchObject({ status: "ok", patients: [{ id: mae }] });
+      const pelaBia = await createPatientSession(mae, DA_BIA, AGORA);
+      const daAna = await createPatientSession(mae, DA_FILHA, AGORA);
+      return { pelaBia, daAna };
+    }
+
+    async function exigirOk<T, E>(resultado: Promise<{ ok: true; value: T } | { ok: false; error: E }>): Promise<T> {
+      const lido = await resultado;
+      if (!lido.ok) throw new Error(`esperava sucesso: ${String(lido.error)}`);
+      return lido.value;
+    }
+
+    it.each([
+      ["vira responsável de outro paciente", () => exigirOk(adicionarResponsavel(admin, tio, { name: "Bia Filha", phone: DA_BIA }, AGORA))],
+      ["vira o celular de outro paciente", () => exigirOk(atualizarPaciente(admin, tio, { name: "Raimundo Costa", phone: DA_BIA }, AGORA))],
+      [
+        "vira o celular de um responsável de outro paciente",
+        async () => {
+          const { guardianId } = await adicionar(tio, DO_NETO, "Caio Neto");
+          return exigirOk(atualizarResponsavel(admin, tio, guardianId, { name: "Caio Neto", phone: DA_BIA }, AGORA));
+        },
+      ],
+      ["é o celular de um paciente novo", () => exigirOk(cadastrarPaciente(admin, { name: "Bia Filha", phone: DA_BIA, responsaveis: [] }, AGORA))],
+      [
+        "é responsável de um paciente novo",
+        () =>
+          exigirOk(
+            cadastrarPaciente(admin, { name: "Zé Novo", phone: null, responsaveis: [{ name: "Bia Filha", phone: DA_BIA }] }, AGORA),
+          ),
+      ],
+    ])("quem entrou pelo celular da Bia com o código compartilhado sai quando o número %s", async (_caso, vincular) => {
+      const { pelaBia, daAna } = await entrarPeloCelularDaBia();
+
+      await vincular();
+
+      expect(await resolveSession(pelaBia.token, AGORA)).toBeNull();
+      expect(await resolveSession(daAna.token, AGORA)).toMatchObject({ patientId: mae, verifiedPhone: DA_FILHA });
+    });
+
+    it("o aviso pede para entrar de novo só a quem teve as sessões encerradas", async () => {
+      await entrarPeloCelularDaBia();
+      await adicionar(tio, DO_NETO, "Caio Neto");
+      await adicionar(mae, DO_NETO, "Caio Neto");
+
+      const { codigos } = await adicionar(tio, DA_BIA, "Bia Filha");
+
+      expect(codigos.separados).toEqual([
+        expect.objectContaining({ nome: "Bia Filha", sessoesEncerradas: true }),
+        expect.objectContaining({ nome: "Caio Neto", sessoesEncerradas: false }),
+      ]);
+    });
+
+    it("trocar só o nome ou gerar novos códigos não encerra sessões", async () => {
+      await entrarPeloCelularDaBia();
+      const { guardianId } = await adicionar(tio, DA_BIA, "Bia Filha");
+      const outra = await createPatientSession(mae, DA_BIA, AGORA);
+      const antes = await retratoDasSessoes();
+
+      await exigirOk(atualizarResponsavel(admin, tio, guardianId, { name: "Beatriz Filha", phone: DA_BIA }, AGORA));
+      await exigirOk(atualizarPaciente(admin, tio, { name: "Raimundo C. Costa", phone: DO_TIO }, AGORA));
+      await exigirOk(atualizarPaciente(admin, mae, { name: "Antônia P. Pereira", phone: DA_MAE }, AGORA));
+      await exigirOk(gerarCodigoDeAcesso(admin, mae, "responsaveis", { agora: AGORA }));
+      await exigirOk(gerarCodigoDeAcesso(admin, tio, "responsaveis", { agora: AGORA }));
+
+      expect(await retratoDasSessoes()).toEqual(antes);
+      expect(await resolveSession(outra.token, AGORA)).toMatchObject({ verifiedPhone: DA_BIA });
+    });
   });
 
   it("encerrar sessões do responsável derruba o número em todos os pacientes, e o vínculo fica", async () => {

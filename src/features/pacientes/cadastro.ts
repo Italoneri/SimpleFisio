@@ -8,6 +8,8 @@ import { err, ok, type Result } from "@/lib/result";
 import { maskPhoneForLog } from "@/lib/telefone";
 import {
   emitirCodigosDosResponsaveis,
+  encerrarSessoesDeQuemAlcancaOutros,
+  marcarSessoesEncerradas,
   MAX_RESPONSAVEIS,
   retirarAcessoDoNumero,
   validadeDosCodigos,
@@ -59,10 +61,12 @@ export async function criarPaciente(
       data: { name: dados.name, phone: dados.phone, guardians: { create: dados.responsaveis } },
       select: { id: true },
     });
+    const numeros = [...(dados.phone ? [dados.phone] : []), ...dados.responsaveis.map((r) => r.phone)];
+    const encerrados = await encerrarSessoesDeQuemAlcancaOutros(tx, criadoNoBanco.id, numeros);
     const paciente = dados.phone ? await issueClinicCode(tx, { phone: dados.phone, agora }) : null;
     const responsaveis =
       dados.responsaveis.length > 0
-        ? await emitirCodigosDosResponsaveis(tx, criadoNoBanco.id, dados.responsaveis, agora)
+        ? marcarSessoesEncerradas(await emitirCodigosDosResponsaveis(tx, criadoNoBanco.id, dados.responsaveis, agora), encerrados)
         : null;
     const validade = paciente?.expiresAt ?? (responsaveis ? validadeDosCodigos(responsaveis) : null);
     await registrarAuditoria(tx, {
@@ -150,7 +154,7 @@ export async function atualizarPaciente(
   id: string,
   dados: DadosDoPaciente,
   agora: Date = new Date(),
-): Promise<Result<void, ErroDePaciente>> {
+): Promise<Result<{ numeroNovo: boolean }, ErroDePaciente>> {
   if (actor.role !== "ADMIN") return err("proibido");
 
   const atual = await db.patient.findFirst({
@@ -163,13 +167,17 @@ export async function atualizarPaciente(
 
   const telefoneMudou = atual.phone !== dados.phone;
   const antigo = atual.phone;
+  const novo = telefoneMudou ? dados.phone : null;
   await db.$transaction(async (tx) => {
     await tx.patient.update({ where: { id }, data: { name: dados.name, phone: dados.phone } });
     // O número antigo perde o acesso a este paciente; quem divide esse número continua com o dele.
     if (telefoneMudou && antigo) await retirarAcessoDoNumero(tx, id, antigo, agora);
     // O número novo passa a alcançar este paciente: um código pendente nele (o compartilhado dos
     // responsáveis de outro paciente, por exemplo) abriria este paciente para quem o conhece.
-    if (telefoneMudou && dados.phone) await invalidateClinicCodes(tx, dados.phone, agora);
+    if (novo) {
+      await invalidateClinicCodes(tx, novo, agora);
+      await encerrarSessoesDeQuemAlcancaOutros(tx, id, [novo]);
+    }
     await registrarAuditoria(tx, {
       actorUserId: actor.userId,
       action: "paciente.atualizar",
@@ -178,7 +186,7 @@ export async function atualizarPaciente(
       details: { telefoneMudou, telefone: telefoneNaAuditoria(dados.phone) },
     });
   });
-  return ok(undefined);
+  return ok({ numeroNovo: novo !== null });
 }
 
 export type FiltroDePacientes = { pagina: number; busca?: string; soSemLembretes?: boolean };

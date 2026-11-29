@@ -77,11 +77,11 @@ Onde este documento contradiz `2026-11-16-codigo-de-acesso-do-paciente-design.md
 ### 4.1 Regra
 
 - **Paciente:** um código só dele, para o celular do paciente. Nada muda.
-- **Responsáveis:** **um único código**, igual para todos os celulares de responsável daquele paciente. Cada celular usa o código uma vez, para entrar.
+- **Responsáveis:** **um único código**, igual para todos os celulares de responsável daquele paciente (ou mais, se alguém tiver outro cadastro). Cada celular usa o código uma vez, para entrar.
 - **Por que dois e não um:** com um código só para todos, um responsável poderia digitar o celular do paciente com esse código e entrar como se fosse o paciente. Separar os dois impede isso.
 - **Risco aceito:** um responsável pode entrar pelo celular de outro responsável do mesmo paciente. Os dois têm as mesmas permissões, então o dono do projeto aceitou esse risco. **Exceção (decisão do dono do projeto em 2026-11-29):** quem tem outro cadastro na clínica recebe um "código próprio". Se o responsável B também alcança outros pacientes, o responsável A poderia digitar o celular de B com o código compartilhado e abrir esses outros pacientes; o risco aceito só vale quando o celular de B alcança apenas este paciente.
-- **Gerar um código novo não desconecta ninguém.** O código só serve para entrar. Sessões terminam apenas quando um responsável é removido ou encerrado (`responsaveis.ts:52,178`), em ações de privacidade da LGPD (`lgpd.ts:126`) ou quando expiram (180 dias). `issueClinicCode` e `invalidateClinicCodes` não mexem em `Session`, e isso **deve continuar assim**. Cubra com teste.
-- **Responsável adicionado depois do cadastro** (ou celular de responsável trocado): gera um **novo código dos responsáveis para todos**. O código não pode ser reaproveitado, porque o banco só guarda o hash. Quem já entrou continua conectado; quem ainda não entrou precisa do código novo, e o aviso diz isso.
+- **Gerar um código novo não desconecta ninguém.** O código só serve para entrar. Sessões terminam apenas quando um responsável é removido ou encerrado (`retirarAcessoDoNumero` e `encerrarSessoesDoResponsavel` em `responsaveis.ts`), quando o celular de um responsável ou do paciente muda (o número antigo perde o acesso), quando um número ganha um vínculo e passa a alcançar mais de um paciente (`encerrarSessoesDeQuemAlcancaOutros`: cadastrar paciente, adicionar responsável, trocar o celular de um responsável ou do paciente; decisão do dono do projeto em 2026-11-29, porque uma sessão aberta pelo celular de outro responsável com o código compartilhado passaria aos outros pacientes desse número), em ações de privacidade da LGPD (`lgpd.ts`) ou quando expiram (180 dias). `issueClinicCode` e `invalidateClinicCodes` não mexem em `Session`, e isso **deve continuar assim**. Cubra com teste.
+- **Responsável adicionado depois do cadastro** (ou celular de responsável trocado): gera um **novo código dos responsáveis para todos**. O código não pode ser reaproveitado, porque o banco só guarda o hash. Quem já entrou continua conectado, menos o número que passou a alcançar outro paciente (regra acima); quem ainda não entrou precisa do código novo, e o aviso diz isso.
 - **Remover ou encerrar um responsável** não gera código novo.
 - **Paciente sem celular próprio** (só com responsáveis): recebe só o código dos responsáveis. **Paciente sem responsáveis**: só o código dele.
 
@@ -187,9 +187,9 @@ A etapa 1 vem antes da 2 e da 5 porque as duas usam a mesma regra de busca. A et
 - [ ] Em `/admin/pacientes`, a lista aparece logo abaixo do título, e "Novo paciente" abre a página de cadastro.
 - [ ] O cadastro começa com 1 responsável, "Novo responsável" acrescenta até 3, e dá para tirar uma linha acrescentada por engano.
 - [ ] Digitar na busca filtra sozinho em menos de cerca de 1 s, sem recarregar a página nem voltar para o topo, e "joao" acha "João".
-- [ ] O cadastro com responsáveis mostra 2 códigos: o do paciente e o dos responsáveis.
+- [ ] O cadastro com responsáveis mostra 2 códigos (ou mais, se alguém tiver outro cadastro): o do paciente e o dos responsáveis.
 - [ ] A ficha do paciente tem "Gerar novo código do paciente" e "Gerar novo código dos responsáveis".
-- [ ] Gerar um código novo ou adicionar um responsável não desconecta ninguém (há teste cobrindo isso).
+- [ ] Gerar um código novo não desconecta ninguém, e adicionar um responsável só desconecta o número dele quando esse número passa a alcançar outro paciente (há teste cobrindo isso).
 - [ ] Em "Nova consulta", digitar parte do nome, sem acento, acha o paciente, e dá para escolher só pelo teclado.
 - [ ] Os tempos de navegação no build de produção estão medidos antes e depois, e as páginas mostram um estado de carregamento.
 - [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e` passam.

@@ -64,8 +64,44 @@ export async function retirarAcessoDoNumero(
   return { sessoes: sessoes.count, aparelhos: aparelhos.count };
 }
 
+/**
+ * Dos números, os que alcançam algum paciente ativo além deste: a mesma regra de
+ * `pacientesDoTelefone`, numa consulta por tabela para todos os números de uma vez.
+ */
+async function numerosQueAlcancamOutros(
+  tx: Tx,
+  patientId: string,
+  phones: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (phones.length === 0) return new Set();
+  const outroPaciente = { id: { not: patientId }, active: true, anonymizedAt: null };
+  const [comoPaciente, comoResponsavel] = await Promise.all([
+    tx.patient.groupBy({ by: ["phone"], where: { ...outroPaciente, phone: { in: [...phones] } } }),
+    tx.patientGuardian.groupBy({ by: ["phone"], where: { phone: { in: [...phones] }, patient: outroPaciente } }),
+  ]);
+  return new Set([...comoPaciente, ...comoResponsavel].flatMap(({ phone }) => (phone ? [phone] : [])));
+}
+
+/**
+ * Número que acabou de ganhar um vínculo e alcança mais de um paciente: as sessões dele terminam.
+ * Quem entrou pelo celular de outro responsável com o código compartilhado trocaria de paciente,
+ * pela sessão, até os outros pacientes desse número. Só os caminhos que gravam vínculo chamam
+ * isto; emitir ou gerar código nunca mexe em `Session`. Devolve os números encerrados.
+ */
+export async function encerrarSessoesDeQuemAlcancaOutros(
+  tx: Tx,
+  patientId: string,
+  phones: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const encerrados = await numerosQueAlcancamOutros(tx, patientId, phones);
+  if (encerrados.size > 0) {
+    await tx.session.deleteMany({ where: { kind: "PATIENT", verifiedPhone: { in: [...encerrados] } } });
+  }
+  return encerrados;
+}
+
 /** Código de quem tem outro cadastro na clínica: só dele, porque o número alcança outros pacientes. */
-export type CodigoSeparado = { nome: string; codigo: CodigoEmitido };
+export type CodigoSeparado = { nome: string; phone: string; codigo: CodigoEmitido; sessoesEncerradas: boolean };
 
 export type CodigosDosResponsaveis = { compartilhado: CodigoEmitido | null; separados: readonly CodigoSeparado[] };
 
@@ -107,11 +143,20 @@ export async function emitirCodigosDosResponsaveis(
     primeiro === undefined ? null : await issueSharedClinicCode(tx, { phones: [primeiro, ...resto], agora });
 
   const separados: CodigoSeparado[] = [];
-  for (const responsavel of classificados.filter((r) => r.temOutroCadastro)) {
-    separados.push({ nome: responsavel.name, codigo: await issueClinicCode(tx, { phone: responsavel.phone, agora }) });
+  for (const { name, phone } of classificados.filter((r) => r.temOutroCadastro)) {
+    separados.push({ nome: name, phone, codigo: await issueClinicCode(tx, { phone, agora }), sessoesEncerradas: false });
   }
   return { compartilhado, separados };
 }
+
+/** Marca quem teve as sessões encerradas, para o aviso pedir que essa pessoa entre de novo. */
+export const marcarSessoesEncerradas = (
+  codigos: CodigosDosResponsaveis,
+  encerrados: ReadonlySet<string>,
+): CodigosDosResponsaveis => ({
+  ...codigos,
+  separados: codigos.separados.map((separado) => ({ ...separado, sessoesEncerradas: encerrados.has(separado.phone) })),
+});
 
 export function listarResponsaveis(patientId: string) {
   return db.patientGuardian.findMany({
@@ -156,7 +201,9 @@ export async function adicionarResponsavel(
     if (erro) return err(erro);
 
     const criado = await tx.patientGuardian.create({ data: { patientId, ...dados }, select: { id: true } });
-    const codigos = await emitirCodigosDosResponsaveis(tx, patientId, [dados, ...paciente.guardians], agora);
+    const encerrados = await encerrarSessoesDeQuemAlcancaOutros(tx, patientId, [dados.phone]);
+    const emitidos = await emitirCodigosDosResponsaveis(tx, patientId, [dados, ...paciente.guardians], agora);
+    const codigos = marcarSessoesEncerradas(emitidos, encerrados);
     await auditar(tx, {
       actor,
       patientId,
@@ -187,11 +234,25 @@ export async function atualizarResponsavel(
 
     await tx.patientGuardian.update({ where: { id: guardianId }, data: dados });
     const telefoneMudou = atual.phone !== dados.phone;
-    if (telefoneMudou) await retirarAcessoDoNumero(tx, patientId, atual.phone, agora);
-    const codigos = telefoneMudou ? await emitirCodigosDosResponsaveis(tx, patientId, depois, agora) : null;
+    const codigos = telefoneMudou ? await trocarNumero(tx, { patientId, antigo: atual.phone, depois, novo: dados.phone, agora }) : null;
     await auditar(tx, { actor, patientId, action: "paciente.responsavel.atualizar", details: { telefoneMudou } });
     return ok({ codigos });
   });
+}
+
+type TrocaDeNumero = {
+  patientId: string;
+  antigo: string;
+  novo: string;
+  depois: readonly DadosDoResponsavel[];
+  agora: Date;
+};
+
+/** O número antigo perde o acesso; o novo encerra as sessões se alcança outros; todos recebem um código novo. */
+async function trocarNumero(tx: Tx, { patientId, antigo, novo, depois, agora }: TrocaDeNumero): Promise<CodigosDosResponsaveis> {
+  await retirarAcessoDoNumero(tx, patientId, antigo, agora);
+  const encerrados = await encerrarSessoesDeQuemAlcancaOutros(tx, patientId, [novo]);
+  return marcarSessoesEncerradas(await emitirCodigosDosResponsaveis(tx, patientId, depois, agora), encerrados);
 }
 
 /** Tira o responsável do paciente. Ele perde, na hora, as consultas e os avisos deste paciente. */

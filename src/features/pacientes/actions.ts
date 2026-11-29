@@ -67,8 +67,12 @@ type Frase = { texto: string; codigo: CodigoEmitido };
 
 const frase = (rotulo: string, codigo: CodigoEmitido): Frase => ({ texto: `${rotulo}: ${legivel(codigo.code)}.`, codigo });
 
-const fraseDoSeparado = ({ nome, codigo }: CodigoSeparado): Frase =>
-  frase(`${nome} tem outro cadastro na clínica e usa um código só dele(a)`, codigo);
+const ENTRAR_DE_NOVO = " Se já estava conectado(a), precisa entrar de novo com esse código.";
+
+function fraseDoSeparado({ nome, codigo, sessoesEncerradas }: CodigoSeparado): Frase {
+  const { texto } = frase(`${nome} tem outro cadastro na clínica e usa um código só dele(a)`, codigo);
+  return { texto: sessoesEncerradas ? `${texto}${ENTRAR_DE_NOVO}` : texto, codigo };
+}
 
 /**
  * A recepção só vê os códigos aqui, uma vez. Depois disso, só gerando outros. Os códigos de uma
@@ -182,6 +186,9 @@ export async function criarPacienteAction(
   return { aviso: `${paciente.dados.name} foi cadastrado(a). ${avisoDoCadastro(resultado.value.codigos)}` };
 }
 
+const DADOS_SALVOS_COM_NUMERO_NOVO =
+  "Dados salvos. Para entrar com o novo número, gere um novo código do paciente. Se esse número já estava conectado ou tinha um código ainda não usado, isso deixou de valer.";
+
 export async function atualizarPacienteAction(
   _anterior: EstadoFormulario,
   formData: FormData,
@@ -195,7 +202,7 @@ export async function atualizarPacienteAction(
   if (!resultado.ok) return { erro: ERRO_DE_PACIENTE[resultado.error] };
 
   revalidatePath(`/admin/pacientes/${id}`);
-  return { aviso: "Dados salvos." };
+  return { aviso: resultado.value.numeroNovo ? DADOS_SALVOS_COM_NUMERO_NOVO : "Dados salvos." };
 }
 
 const ERRO_DE_CODIGO: Record<ErroDeCodigo, string> = {
