@@ -49,21 +49,115 @@ async function abrirTelaDoCodigoDaClinica(page: Page, telefoneDigitado: string):
 
 const linhaDe = (page: Page, paciente: string) => page.getByRole("row").filter({ hasText: paciente });
 
+type NovoPaciente = { nome: string; celular?: string; responsaveis: { nome: string; celular: string }[] };
+
+async function cadastrar(page: Page, paciente: NovoPaciente): Promise<void> {
+  await page.goto("/admin/pacientes");
+  await page.getByRole("link", { name: "Novo paciente" }).click();
+  await page.waitForURL("**/admin/pacientes/novo");
+  for (let i = 1; i < paciente.responsaveis.length; i++) {
+    await page.getByRole("button", { name: "Novo responsável" }).click();
+  }
+  await page.getByLabel("Nome completo").fill(paciente.nome);
+  if (paciente.celular) await page.getByLabel("Celular com DDD").fill(paciente.celular);
+  for (const [i, responsavel] of paciente.responsaveis.entries()) {
+    await page.getByLabel(`Nome do responsável ${i + 1}`).fill(responsavel.nome);
+    await page.getByLabel(`Celular do responsável ${i + 1}`).fill(responsavel.celular);
+  }
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+}
+
 test.describe("painel do admin", () => {
-  test("cadastra paciente só com nome e celular", async ({ page }) => {
+  test("lista logo abaixo do título e abre o cadastro pelo botão Novo paciente", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/pacientes");
+    await expect(page.getByLabel("Nome completo")).toHaveCount(0);
+    await esperarSemViolacoesDeAcessibilidade(page);
+
+    await page.getByRole("link", { name: "Novo paciente" }).click();
+    await page.waitForURL("**/admin/pacientes/novo");
+    await expect(page.getByRole("heading", { name: "Novo paciente", level: 1 })).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+  });
+
+  for (const quantidade of [0, 1, 2]) {
+    test(`cadastra paciente com ${quantidade} responsável(is)`, async ({ page }) => {
+      const responsaveis = Array.from({ length: quantidade }, (_, i) => ({
+        nome: `Responsável Teste ${i + 1}`,
+        celular: `6290000010${i}`,
+      }));
+      await entrarComoEquipe(page, "admin@teste.local");
+      await cadastrar(page, { nome: "Zélia Tavares", celular: quantidade === 0 ? "62900000099" : undefined, responsaveis });
+
+      await expect(page.getByRole("status")).toContainText("Zélia Tavares foi cadastrado(a)");
+      await expect(page.getByLabel("Nome completo")).toHaveValue("");
+      await expect(page.getByLabel(/^Nome do responsável \d$/)).toHaveCount(1);
+
+      await page.goto("/admin/pacientes");
+      await expect(linhaDe(page, "Zélia Tavares")).toBeVisible();
+      if (quantidade > 0) {
+        await expect(linhaDe(page, "Zélia Tavares")).toContainText(
+          quantidade === 1 ? "1 responsável" : `${quantidade} responsáveis`,
+        );
+      }
+    });
+  }
+
+  test("Novo responsável some na terceira linha", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes/novo");
+    const novoResponsavel = page.getByRole("button", { name: "Novo responsável" });
+    await novoResponsavel.click();
+    await expect(page.getByLabel("Nome do responsável 2")).toBeFocused();
+    await novoResponsavel.click();
+    await expect(page.getByLabel("Nome do responsável 3")).toBeFocused();
+    await expect(novoResponsavel).toHaveCount(0);
+  });
+
+  test("tirar a linha do meio mantém as outras", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes/novo");
+    await page.getByRole("button", { name: "Novo responsável" }).click();
+    await expect(page.getByLabel("Nome do responsável 2")).toBeVisible();
+    await page.getByRole("button", { name: "Novo responsável" }).click();
+    await expect(page.getByLabel("Nome do responsável 3")).toBeVisible();
+    const nomes = ["Aurora Alves", "Beto Barros", "Cida Campos"];
+    for (const [i, nome] of nomes.entries()) {
+      await page.getByLabel(`Nome do responsável ${i + 1}`).fill(nome);
+      await page.getByLabel(`Celular do responsável ${i + 1}`).fill(`6290000020${i}`);
+    }
+
+    await page.getByRole("button", { name: "Tirar o responsável 2" }).click();
+    await expect(page.getByLabel("Nome do responsável 2")).toHaveValue("Cida Campos");
+    await expect(page.getByLabel("Celular do responsável 2")).toHaveValue("(62) 90000-0202");
+    await expect(page.getByLabel(/^Nome do responsável \d$/)).toHaveCount(2);
+
+    await page.getByLabel("Nome completo").fill("Paciente Do Meio");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+    await expect(page.getByRole("status")).toContainText("Paciente Do Meio foi cadastrado(a)");
+
+    await page.goto("/admin/pacientes");
+    await page.getByRole("row").filter({ hasText: "Paciente Do Meio" }).getByRole("link", { name: /Abrir/ }).click();
+    await expect(page.getByText("Aurora Alves").first()).toBeVisible();
+    await expect(page.getByText("Cida Campos").first()).toBeVisible();
+    await expect(page.getByText("Beto Barros")).toHaveCount(0);
+  });
+
+  test("cadastra paciente só com nome e celular", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes/novo");
     await page.getByLabel("Nome completo").fill("Sebastião Oliveira");
     await page.getByLabel("Celular com DDD").fill("62900000003");
     await page.getByRole("button", { name: "Cadastrar" }).click();
 
     await expect(page.getByRole("status")).toContainText("Sebastião Oliveira foi cadastrado");
+    await page.goto("/admin/pacientes");
     await expect(linhaDe(page, "Sebastião Oliveira")).toContainText("(62) 90000-0003");
   });
 
   test("cadastra paciente, recebe o código de entrada e o paciente entra com ele", async ({ page, browser }) => {
     await entrarComoEquipe(page, "admin@teste.local");
-    await page.goto("/admin/pacientes");
+    await page.goto("/admin/pacientes/novo");
     await page.getByLabel("Nome completo").fill("Paciente Novo");
     await page.getByLabel("Celular com DDD").fill("62900000777");
     await page.getByRole("button", { name: "Cadastrar" }).click();
@@ -85,13 +179,14 @@ test.describe("painel do admin", () => {
 
   test("cadastra paciente com responsável e mostra um código para cada celular", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
-    await page.goto("/admin/pacientes");
+    await page.goto("/admin/pacientes/novo");
     await page.getByLabel("Nome completo").fill("Raimundo Costa");
     await page.getByLabel("Nome do responsável 1").fill("Ana Filha");
     await page.getByLabel("Celular do responsável 1").fill("62900000077");
     await page.getByRole("button", { name: "Cadastrar" }).click();
 
     await expect(page.getByRole("status")).toContainText("Celular de Ana Filha. Código de entrada:");
+    await page.goto("/admin/pacientes");
     await expect(linhaDe(page, "Raimundo Costa")).toContainText("Sem celular próprio");
     await expect(linhaDe(page, "Raimundo Costa")).toContainText("1 responsável");
   });
@@ -162,7 +257,7 @@ test.describe("painel do admin", () => {
       (window as Window & { semRecarregar?: boolean }).semRecarregar = true;
     });
     const campo = page.getByLabel("Procurar pelo nome");
-    await campo.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 80));
     const rolagem = await page.evaluate(() => window.scrollY);
     expect(rolagem).toBeGreaterThan(0);
 

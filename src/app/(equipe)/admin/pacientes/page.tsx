@@ -1,22 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { classesBotaoPequeno } from "@/components/Botao";
-import { Campo } from "@/components/Campo";
-import { CampoTelefone } from "@/components/CampoTelefone";
-import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { lerTexto } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
-import { criarPacienteAction } from "@/features/pacientes/actions";
 import { listarPacientes } from "@/features/pacientes/cadastro";
 import { AJUDA_DOS_LEMBRETES, SituacaoDosLembretes } from "@/components/SituacaoDosLembretes";
-import { MAX_RESPONSAVEIS } from "@/features/pacientes/responsaveis";
 import { formatPhoneDisplay } from "@/lib/telefone";
 import { BuscaDePacientes } from "./BuscaDePacientes";
 
 export const metadata: Metadata = { title: "Pacientes" };
 
 const CELULA = "border-b border-borda px-3 py-2 text-left";
-const LINHAS_DE_RESPONSAVEL = Array.from({ length: MAX_RESPONSAVEIS }, (_, i) => i + 1);
 
 export default async function PaginaPacientes({ searchParams }: PageProps<"/admin/pacientes">) {
   await requireStaff(["ADMIN"]);
@@ -35,38 +29,12 @@ export default async function PaginaPacientes({ searchParams }: PageProps<"/admi
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Pacientes</h1>
-
-      <section aria-labelledby="novo" className="flex max-w-xl flex-col gap-3 rounded-xl border-2 border-borda p-4">
-        <h2 id="novo" className="text-lg font-bold">
-          Cadastrar paciente
-        </h2>
-        <p>
-          Guardamos apenas o nome e o celular. O paciente entra no aplicativo com este número. Ao cadastrar, aparece
-          um código de entrada para cada celular cadastrado, para você passar a cada um.
-        </p>
-        <FormularioDeAcao acao={criarPacienteAction} rotuloDoBotao="Cadastrar" rotuloEnviando="Cadastrando…">
-          <Campo name="nome" rotulo="Nome completo" autoComplete="off" required />
-          <CampoTelefone rotulo="Celular com DDD (pode ficar vazio se houver responsável)" obrigatorio={false} />
-          <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-borda p-4">
-            <legend className="px-2 text-lg font-bold">Responsáveis (opcional)</legend>
-            <p>
-              Familiar ou cuidador que vê as consultas e recebe os avisos do paciente. Cadastre o responsável só com
-              a autorização do paciente ou do responsável legal.
-            </p>
-            {LINHAS_DE_RESPONSAVEL.map((linha) => (
-              <div key={linha} className="flex flex-col gap-3 border-t-2 border-borda pt-3 first-of-type:border-t-0 first-of-type:pt-0">
-                <Campo name={`responsavelNome${linha}`} rotulo={`Nome do responsável ${linha}`} autoComplete="off" />
-                <CampoTelefone
-                  name={`responsavelTelefone${linha}`}
-                  rotulo={`Celular do responsável ${linha}`}
-                  obrigatorio={false}
-                />
-              </div>
-            ))}
-          </fieldset>
-        </FormularioDeAcao>
-      </section>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Pacientes</h1>
+        <Link href="/admin/pacientes/novo" className={classesBotaoPequeno()}>
+          Novo paciente
+        </Link>
+      </div>
 
       <section aria-labelledby="lista" className="flex flex-col gap-3">
         <h2 id="lista" className="text-lg font-bold">

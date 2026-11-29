@@ -1,13 +1,14 @@
 import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
 import { invalidateClinicCodes, issueClinicCode, pacientesDoTelefone, type CodigoEmitido } from "@/features/auth/otp";
+import { MAX_RESPONSAVEIS } from "@/features/pacientes/limiteDeResponsaveis";
 import { db, type Tx } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
 
 // Responsáveis: familiar ou cuidador que vê as consultas do paciente e recebe os avisos dele.
 // Do responsável guardamos só nome e celular (RNF01).
 
-export const MAX_RESPONSAVEIS = 3;
+export { MAX_RESPONSAVEIS };
 
 export type DadosDoResponsavel = { name: string; phone: string };
 

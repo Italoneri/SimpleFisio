@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import type { AcaoDeFormulario, EstadoFormulario } from "@/lib/formulario";
 import { classesBotao, classesBotaoPequeno, type VarianteBotao } from "./Botao";
 import { MensagemFormulario } from "./Campo";
@@ -15,6 +15,8 @@ type FormularioDeAcaoProps = {
   /** Botão menor, para tabelas do painel da equipe. Nunca use na área do paciente. */
   compacto?: boolean;
   className?: string;
+  /** Esvazia os campos quando a ação devolve um aviso. A mensagem continua na tela. */
+  limparAoConcluir?: boolean;
   children?: ReactNode;
 };
 
@@ -26,14 +28,22 @@ export function FormularioDeAcao({
   variante = "primario",
   compacto = false,
   className = "flex flex-col gap-4",
+  limparAoConcluir = false,
   children,
 }: FormularioDeAcaoProps) {
-  const [estado, enviar, enviando] = useActionState(acao, ESTADO_INICIAL);
+  const [versao, setVersao] = useState(0);
+  const [estado, enviar, enviando] = useActionState<EstadoFormulario, FormData>(async (anterior, formData) => {
+    const resultado = await acao(anterior, formData);
+    if (limparAoConcluir && resultado.aviso) setVersao((atual) => atual + 1);
+    return resultado;
+  }, ESTADO_INICIAL);
   const classes = compacto ? classesBotaoPequeno(variante) : classesBotao(variante);
 
   return (
     <form action={enviar} className={className} noValidate>
-      {children}
+      <div key={versao} className="contents">
+        {children}
+      </div>
       <MensagemFormulario erro={estado.erro} aviso={estado.aviso} />
       <button type="submit" disabled={enviando} className={classes}>
         {enviando ? rotuloEnviando : rotuloDoBotao}
