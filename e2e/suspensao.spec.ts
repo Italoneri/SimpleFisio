@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { deLocalParaUtc, formatDiaPorExtenso } from "../src/lib/datas";
 import {
   diaDaqui,
   entrarComoEquipe,
@@ -12,6 +13,12 @@ import {
 
 const lista = (page: Page, titulo: string) => page.getByRole("region", { name: titulo, exact: true });
 
+/** Botão do dia no calendário da suspensão (o rótulo começa com "Quarta-feira, 3 de dezembro:"). */
+const diaNoCalendario = (page: Page, dia: string) =>
+  page
+    .getByRole("complementary", { name: "Dias sem atendimento" })
+    .getByRole("button", { name: new RegExp(`^${formatDiaPorExtenso(deLocalParaUtc(dia, "12:00"))}:`) });
+
 test.describe("suspender atendimento", () => {
   test("admin suspende pela tela, paciente vê o recado e o admin vê “Ciente”", async ({ page, browser }) => {
     await prepararBanco({ comConsultas: true });
@@ -21,10 +28,12 @@ test.describe("suspender atendimento", () => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto(`/admin/agenda?dia=${dia}`);
     await page.getByRole("link", { name: "Suspender atendimento" }).click();
-    await expect(page.getByLabel("Dia")).toHaveValue(dia);
+    await expect(diaNoCalendario(page, dia)).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Dia todo" }).click();
     await expect(page.getByLabel("Das")).toHaveValue("00:00");
     await expect(page.getByLabel("Às")).toHaveValue("23:59");
+    await expect(diaNoCalendario(page, dia)).toHaveAccessibleName(/1 consulta será cancelada$/);
+    await esperarSemRolagemLateral(page);
     await esperarSemViolacoesDeAcessibilidade(page);
     await page.getByRole("button", { name: "Ver o que será cancelado" }).click();
 
@@ -60,6 +69,35 @@ test.describe("suspender atendimento", () => {
       await expect(lista(page, "Ciente (1)")).toContainText("Antônia Pereira", { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
     await contexto.close();
+  });
+
+  test("suspende vários dias pelo calendário, contando as consultas de cada um", async ({ page }) => {
+    await prepararBanco({ comConsultas: true });
+    // Antônia tem consulta daqui a 2 dias às 14h; Maria, daqui a 3 dias às 9h30.
+    const [primeiro, segundo] = [diaDaqui(2), diaDaqui(3)];
+
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda/suspender?dia=${primeiro}`);
+    if (segundo.slice(0, 7) !== primeiro.slice(0, 7)) await page.getByRole("button", { name: "Próximo mês" }).click();
+    await diaNoCalendario(page, segundo).click();
+    await page.getByLabel("Das").fill("08:00");
+    await page.getByLabel("Às").fill("12:00");
+
+    await expect(diaNoCalendario(page, segundo)).toHaveAccessibleName(/1 consulta será cancelada$/);
+    await expect(page.getByText("2 dias marcados.")).toBeVisible();
+    // Das 8h às 12h só a consulta da Maria (9h30) cai na suspensão.
+    await expect(page.getByText("1 consulta será cancelada.")).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await page.getByRole("button", { name: "Ver o que será cancelado" }).click();
+
+    await expect(page.getByText("2 dias", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 consulta, 1 paciente.")).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await page.getByRole("button", { name: "Confirmar e avisar os pacientes" }).click();
+
+    await page.waitForURL(/\/admin\/agenda\/suspensoes\/[^/]+$/);
+    await expect(page.getByRole("list", { name: "Dias suspensos" }).getByRole("listitem")).toHaveCount(2);
+    await expect(page.getByRole("link", { name: /^Reabrir / })).toHaveCount(2);
   });
 
   test("tela de avisos mostra cada situação, os telefones e o “Já liguei”", async ({ page }) => {

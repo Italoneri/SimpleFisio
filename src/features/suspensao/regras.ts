@@ -1,4 +1,4 @@
-import { listar, type Intervalo } from "@/features/agenda/recorrencia";
+import { listar, sobrepoe, type Intervalo } from "@/features/agenda/recorrencia";
 import {
   deLocalParaUtc,
   diaLocal,
@@ -68,6 +68,14 @@ export function validarDias(entrada: EntradaDosDias, agora: Date): Result<Interv
   const recusado = resultados.find((resultado) => !resultado.ok);
   if (recusado && !recusado.ok) return err(recusado.error);
   return ok(resultados.flatMap((resultado) => (resultado.ok ? [resultado.value] : [])));
+}
+
+/**
+ * Quantas consultas a suspensão cancelaria, para o calendário: as que encostam no intervalo e
+ * ainda não começaram, a mesma regra da confirmação.
+ */
+export function quantasSeriamCanceladas(consultas: readonly Intervalo[], intervalo: Intervalo, agora: Date): number {
+  return consultas.filter((consulta) => consulta.startsAt > agora && sobrepoe(consulta, intervalo)).length;
 }
 
 /** Campos do formulário a partir de uma suspensão já gravada. */

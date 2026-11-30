@@ -1,7 +1,7 @@
 // Sem "use client": só é usado dentro de CamposDaNovaConsulta, que já é do cliente.
-import { useState } from "react";
-import { semanasDoMes, somarMeses, type SituacaoDoDia } from "@/features/agenda/calendario";
-import { deLocalParaUtc, formatDiaPorExtenso, formatMesEAno } from "@/lib/datas";
+import type { SituacaoDoDia } from "@/features/agenda/calendario";
+import { deLocalParaUtc, formatDiaPorExtenso } from "@/lib/datas";
+import { CalendarioMensal, ItemDaLegenda } from "./CalendarioMensal";
 
 type CalendarioDaSerieProps = {
   /** Mês que o calendário mostra primeiro (AAAA-MM). Muda quando o primeiro dia muda. */
@@ -11,15 +11,6 @@ type CalendarioDaSerieProps = {
 };
 
 const MEIO_DIA = "12:00";
-const DIAS_DA_SEMANA = [
-  ["S", "Segunda"],
-  ["T", "Terça"],
-  ["Q", "Quarta"],
-  ["Q", "Quinta"],
-  ["S", "Sexta"],
-  ["S", "Sábado"],
-  ["D", "Domingo"],
-] as const;
 
 type AparenciaDoDia = { classes: string; descricao: string; clicavel: boolean; marcado?: boolean; simbolo?: string };
 
@@ -74,9 +65,6 @@ const LEGENDA = [
   ["suspensa", "atendimento suspenso"],
 ] as const;
 
-const CLASSES_DA_SETA =
-  "flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg font-bold text-primaria-forte hover:bg-primaria-clara";
-
 type DiaProps = { dia: string; situacao: SituacaoDoDia; alternar: (dia: string) => void };
 
 function Dia({ dia, situacao, alternar }: DiaProps) {
@@ -107,54 +95,13 @@ function Dia({ dia, situacao, alternar }: DiaProps) {
  * data da repetição ou acrescenta um dia avulso.
  */
 export function CalendarioDaSerie({ mesInicial, situacaoDoDia, alternar }: CalendarioDaSerieProps) {
-  const [mes, setMes] = useState(mesInicial);
-  const [mesInicialAnterior, setMesInicialAnterior] = useState(mesInicial);
-  if (mesInicial !== mesInicialAnterior) {
-    setMesInicialAnterior(mesInicial);
-    setMes(mesInicial);
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <button type="button" onClick={() => setMes(somarMeses(mes, -1))} className={CLASSES_DA_SETA}>
-          <span aria-hidden="true">‹</span>
-          <span className="sr-only">Mês anterior</span>
-        </button>
-        <p className="font-bold" aria-live="polite">
-          {formatMesEAno(mes)}
-        </p>
-        <button type="button" onClick={() => setMes(somarMeses(mes, 1))} className={CLASSES_DA_SETA}>
-          <span aria-hidden="true">›</span>
-          <span className="sr-only">Próximo mês</span>
-        </button>
-      </div>
-
-      <div className="grid grid-cols-7 gap-1 text-center">
-        {DIAS_DA_SEMANA.map(([letra, nome]) => (
-          <abbr key={nome} title={nome} className="text-xs font-bold text-texto-suave no-underline">
-            {letra}
-          </abbr>
-        ))}
-        {semanasDoMes(mes)
-          .flat()
-          .map((dia) =>
-            dia.startsWith(mes) ? (
-              <Dia key={dia} dia={dia} situacao={situacaoDoDia(dia)} alternar={alternar} />
-            ) : (
-              <span key={dia} aria-hidden="true" />
-            ),
-          )}
-      </div>
-
-      <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t-2 border-borda pt-2 text-xs">
-        {LEGENDA.map(([situacao, rotulo]) => (
-          <li key={situacao} className="flex items-center gap-1">
-            <span aria-hidden="true" className={`size-3 rounded-sm border-2 ${APARENCIA[situacao].classes}`} />
-            {rotulo}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <CalendarioMensal
+      mesInicial={mesInicial}
+      renderizarDia={(dia) => <Dia dia={dia} situacao={situacaoDoDia(dia)} alternar={alternar} />}
+      legenda={LEGENDA.map(([situacao, rotulo]) => (
+        <ItemDaLegenda key={situacao} classes={APARENCIA[situacao].classes} rotulo={rotulo} />
+      ))}
+    />
   );
 }

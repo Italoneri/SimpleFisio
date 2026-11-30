@@ -5,6 +5,7 @@ import {
   descreverSuspensao,
   ehDiaTodo,
   quandoDaSuspensao,
+  quantasSeriamCanceladas,
   situacaoDoAviso,
   textoDoRecado,
   validarDias,
@@ -57,6 +58,28 @@ describe("validarDias", () => {
     ["dias demais", Array.from({ length: 63 }, (_, i) => somarDias("2027-01-01", i)), "dias_demais"],
   ] as const)("recusa %s", (_caso, dias, erro) => {
     expect(validarDias({ dias, das: "08:00", as: "12:00" }, AGORA)).toEqual({ ok: false, error: erro });
+  });
+});
+
+describe("quantasSeriamCanceladas", () => {
+  const consulta = (inicio: string, fim: string) => ({
+    startsAt: new Date(`2026-12-02T${inicio}:00Z`),
+    endsAt: new Date(`2026-12-02T${fim}:00Z`),
+  });
+  // Das 8h às 12h em São Paulo.
+  const MANHA = { startsAt: new Date("2026-12-02T11:00:00Z"), endsAt: new Date("2026-12-02T15:00:00Z") };
+
+  it("conta as que encostam no intervalo e ainda não começaram", () => {
+    const consultas = [
+      consulta("10:30", "11:20"), // 7h30, avança sobre as 8h
+      consulta("12:00", "12:50"),
+      consulta("14:30", "15:20"), // 11h30, termina depois da suspensão
+      consulta("15:00", "15:50"), // começa quando a suspensão termina
+    ];
+
+    expect(quantasSeriamCanceladas(consultas, MANHA, new Date("2026-12-02T10:00:00Z"))).toBe(3);
+    // Às 7h40 a das 7h30 já começou: fica como está.
+    expect(quantasSeriamCanceladas(consultas, MANHA, new Date("2026-12-02T10:40:00Z"))).toBe(2);
   });
 });
 

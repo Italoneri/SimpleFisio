@@ -209,3 +209,16 @@ export function suspensoesAtivasEntre(periodo: { inicio: Date; fim: Date }): Pro
     take: LIMITE_DO_CALENDARIO,
   });
 }
+
+/** Bem acima das consultas que a clínica tem em seis meses. */
+const LIMITE_DE_CONSULTAS_DO_CALENDARIO = 5000;
+
+/** Horários das consultas ativas que ainda não começaram, para o calendário contar o que seria cancelado. */
+export function consultasAtivasEntre(periodo: { inicio: Date; fim: Date }): Promise<Intervalo[]> {
+  return db.appointment.findMany({
+    where: { status: { in: STATUS_ATIVOS }, startsAt: { gt: periodo.inicio, lt: periodo.fim } },
+    orderBy: { startsAt: "asc" },
+    select: { startsAt: true, endsAt: true },
+    take: LIMITE_DE_CONSULTAS_DO_CALENDARIO,
+  });
+}
