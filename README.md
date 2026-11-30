@@ -2,8 +2,8 @@
 
 Agendamento e lembretes para a ala de Fisioterapia da clínica-escola. Feito para pacientes idosos: letra grande, uma ação por tela, nada de link em mensagem e o mínimo de dados guardados (só nome e celular).
 
-- **Paciente:** entra com o código de 6 números que a recepção entrega em mãos, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico e fala com a clínica.
-- **Recepção (admin):** cadastra pacientes (em página própria, `/admin/pacientes/novo`) e as contas da equipe; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); marca presença e falta; suspende o atendimento num intervalo e vê quem precisa de ligação; entrega os códigos de entrada; acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
+- **Paciente:** entra com o código de 6 números que a recepção entrega em mãos, vê a próxima consulta por extenso, avisa se vai ou não, consulta o histórico, avalia a consulta que passou e fala com a clínica.
+- **Recepção (admin):** cadastra pacientes (em página própria, `/admin/pacientes/novo`) e as contas da equipe; marca, remarca e cancela consultas (com recorrência e bloqueio de conflito); marca presença e falta; vê as avaliações das consultas e liga para quem pediu contato; suspende o atendimento num intervalo e vê quem precisa de ligação; entrega os códigos de entrada; acompanha o envio dos lembretes; usa as ferramentas de LGPD e a auditoria.
 
 A clínica-escola atende com estagiários, e a rotatividade é grande. Por isso o aplicativo não diz com quem nem em qual sala o paciente será atendido: o objetivo é levar o idoso até a recepção na hora certa.
 
@@ -130,6 +130,8 @@ Os lembretes são criados e enviados quando alguém chama `POST /api/cron/lembre
 | Docker ou servidor próprio | `pnpm cron` (`scripts/cron.ts`), com `APP_URL` e `CRON_SECRET`. |
 | Vercel Cron | Só no plano pago: o gratuito roda uma vez por dia, o que perde o lembrete de 2 horas antes. Por isso o projeto não traz `vercel.json`. |
 
+Na mesma chamada, o cron apaga o texto dos comentários de avaliação com mais de 12 meses (a resposta traz `comentariosApagados`; se isso falhar, os lembretes seguem normalmente).
+
 Avisos de consulta marcada, remarcada ou cancelada, e de atendimento suspenso, saem logo depois da ação da recepção; se o envio falhar, o agendador reenvia.
 
 ## Testes
@@ -149,6 +151,7 @@ Os testes usam o arquivo `.env.test`, com `DATABASE_URL` apontando para `simplef
 src/features/     regras de negócio, por assunto
   auth/           código de entrada, sessão, login da equipe, limites de tentativa
   agenda/         consultas, conflito, recorrência, mudança de situação
+  avaliacoes/     avaliação da consulta: regras, resposta do paciente, painel da recepção e CSV
   suspensao/      suspender atendimento, avisos da suspensão e "ciente" do paciente
   lembretes/      textos, fila, job e canais de envio
   pacientes/      cadastro e ferramentas de LGPD
@@ -168,6 +171,7 @@ e2e/              testes de ponta a ponta
 - **Busca sem acento.** A busca de pacientes (e o filtro enquanto se digita em `/admin/pacientes`) ignora acento e maiúsculas com `unaccent` no Postgres: "joao" acha "João". A extensão é criada pela migration (`CREATE EXTENSION IF NOT EXISTS unaccent`); o banco do deploy precisa permitir isso. Não guardamos cópia do nome sem acento (LGPD). A busca devolve no máximo 1000 ids (`LIMITE_DA_BUSCA`, em `cadastro.ts`).
 - **"Nova consulta" escolhe o paciente por nome.** O combobox (`EscolherPaciente`) recebe até 1000 pacientes (`pacientesParaAgendar`, com o mesmo `LIMITE_DA_BUSCA`), filtra no navegador sem acento e mostra no máximo 50 sugestões. Passando de 1000 pacientes ativos, a lista é cortada: aí é preciso trocar por busca no servidor com debounce e `LIMIT` (não implementado).
 - **Carregando e medição.** Há esqueleto de "Carregando…" (`loading.tsx`) no admin e em cada rota do menu do paciente (`inicio`, `consultas`, `historico`, `falar`; não em `/entrar`, para a entrada seguir funcionando sem JavaScript). Com JavaScript totalmente desligado, as páginas do admin mostram só o esqueleto, porque a troca do React depende de scripts na página; o e2e da equipe sem JS só confere a URL. O React segura por 300 ms a troca do esqueleto pelo conteúdo, então páginas que respondem em menos que isso levam cerca de 300 ms até o título. Para medir os tempos de troca de página: `pnpm build && pnpm start` (seed com `SEED_DEMO="true"`) e, em outro terminal, `pnpm exec tsx scripts/medir-navegacao.ts` (`MEDIR_URL` e `MEDIR_TELEFONE` opcionais). Efeitos: cada execução emite um código novo para `MEDIR_TELEFONE` no banco do `.env`, e o login da equipe de cada execução conta no limite de tentativas do login da equipe (algumas execuções seguidas travam o login local da equipe por um tempo).
+- **Avaliação da consulta.** Depois que a consulta termina (e não foi falta nem cancelada), o Início mostra "Como foi sua consulta?" com nota de 1 a 5 estrelas, um toque e sem JavaScript (as rotas `/inicio/avaliar/[id]` ficam no grupo `(paciente)/inicio/` fora de `(com-carregamento)/`, onde estão as demais páginas do Início, para escapar do `loading.tsx`; as URLs não mudam). Cada pessoa avalia uma vez por consulta: o paciente e cada responsável, separadamente. Ninguém recebe mais de um pedido por semana para o mesmo paciente, e consulta com mais de 7 dias não pede avaliação. O nome só aparece na recepção (`/admin/avaliacoes`) para quem marcou "Quero que a clínica me ligue"; o resto aparece como "Paciente" ou "Responsável". O CSV (`/admin/avaliacoes/exportar`) vai sem nomes nem telefones e com proteção contra fórmula. O texto do comentário é apagado em 12 meses (no cron) e as avaliações entram no exportar, anonimizar e excluir da LGPD. **Limitação aceita: a avaliação é da consulta, não do estagiário**, porque o app não registra quem atendeu (decisão de 2026-11-27).
 - **Celular não é único.** Um casal pode dividir o número; depois do código aparece "Quem é você?".
 - **Resposta igual para número desconhecido.** A tela de entrada nunca revela se um celular é de paciente.
 - **Sessão própria.** Token aleatório guardado só como hash; encerrar sessão é apagar a linha.

@@ -8,7 +8,8 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 | ODS | Como o sistema contribui | Onde |
 | --- | --- | --- |
-| **ODS 3** — Saúde e bem-estar | Menos faltas e mais adesão ao tratamento: lembretes automáticos e uma tela que diz por extenso quando é a próxima consulta. | `src/features/lembretes/`, `src/app/(paciente)/inicio/page.tsx` |
+| **ODS 3** — Saúde e bem-estar | Menos faltas e mais adesão ao tratamento: lembretes automáticos e uma tela que diz por extenso quando é a próxima consulta. | `src/features/lembretes/`, `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` |
+| | Ouvir quem é atendido: a clínica-escola lê as avaliações das consultas, procura quem pediu contato e melhora o cuidado. | `src/features/avaliacoes/`, `src/app/(equipe)/admin/avaliacoes/` |
 | **ODS 10** — Redução das desigualdades | Inclusão digital de idosos: letra grande, botões grandes com texto, uma ação por tela, entrada sem senha. | `src/app/(paciente)/`, `src/components/`, `src/app/globals.css` |
 
 ## Requisitos funcionais
@@ -51,6 +52,20 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 
 O histórico não é prontuário: não há campo para anotação clínica.
 
+### RF04 — Avaliação da consulta
+
+| O que | Código | Teste |
+| --- | --- | --- |
+| Quem responde: o paciente ou cada responsável do paciente, separadamente (uma avaliação por pessoa e por consulta); quem não se encaixa não avalia | `quemResponde` em `src/features/avaliacoes/regras.ts` | `regras.test.ts`, `avaliacoes.int.test.ts` |
+| Qual consulta pedir: a que terminou por último e não foi falta nem cancelada, até 7 dias depois; no máximo um pedido por semana para cada pessoa e paciente (a dispensa conta como resposta) | `consultaParaAvaliar` em `regras.ts`, `avaliacaoPendentePorPessoa` em `avaliacoes.ts` | `regras.test.ts`, `avaliacoes.int.test.ts` |
+| Cartão "Como foi sua consulta?" no Início, abaixo da próxima consulta | `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` | `e2e/avaliacao.spec.ts` |
+| Nota de 1 a 5 com o nome de cada nota ("Muito ruim" a "Muito boa"); um toque grava, também sem JavaScript, e "Agora não" dispensa | `src/app/(paciente)/inicio/avaliar/[id]/page.tsx`, `actions.ts`, `avaliacoes.ts` | `avaliacoes.int.test.ts`, `e2e/avaliacao.spec.ts` |
+| "Quer contar mais?": temas, comentário de até 500 caracteres com o aviso de não escrever dados de saúde e a caixa "Quero que a clínica me ligue sobre isso"; só depois da nota e uma vez | `src/app/(paciente)/inicio/avaliar/[id]/mais/`, `avaliar/[id]/obrigado/`, `avaliacoes.ts` | `avaliacoes.int.test.ts`, `regras.test.ts`, `e2e/avaliacao.spec.ts` |
+| Recepção: resumo do período (média, distribuição, temas, taxa de resposta), "Pediram contato" com "Já liguei" e respostas sem nome; o nome só aparece para quem pediu contato | `src/features/avaliacoes/recepcao.ts`, `src/app/(equipe)/admin/avaliacoes/page.tsx` | `recepcao.int.test.ts`, `regras.test.ts`, `e2e/avaliacao.spec.ts` |
+| Planilha CSV sem nomes nem telefones, que abre no Excel, com proteção contra fórmula | `src/features/avaliacoes/csv.ts`, `exportarAvaliacoes` em `recepcao.ts`, `src/app/(equipe)/admin/avaliacoes/exportar/route.ts` | `csv.test.ts`, `recepcao.int.test.ts`, `e2e/avaliacao.spec.ts` |
+
+**Limitação:** a avaliação é da consulta, não do estagiário. O aplicativo não registra quem atendeu (decisão de 2026-11-27, por causa da rotatividade), então a coordenação da UCB não consegue ler a nota por estagiário. Se um dia o atendente passar a ser registrado, o desenho precisa ser revisto. O desenho completo está em [`superpowers/specs/2026-11-29-avaliacao-da-consulta-design.md`](superpowers/specs/2026-11-29-avaliacao-da-consulta-design.md).
+
 ### Agenda feita pelo admin
 
 | O que | Código | Teste |
@@ -60,14 +75,14 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | Sem profissional, sala nem limite por horário; o mesmo paciente não fica em dois horários que se sobrepõem, mesmo com gravações simultâneas | `buscarConflitos` e `travarAgenda` em `consultas.ts`, restrição `appointment_patient_no_overlap` em `prisma/migrations/` | `conflito.int.test.ts`, `consultas.int.test.ts` |
 | Mudança de situação (confirmada, realizada, faltou, cancelada), toda feita pela recepção | `src/features/agenda/status.ts` | `regras.test.ts`, `e2e/admin.spec.ts` |
 | Suspender atendimento num intervalo: cancela só o que ainda não começou, um aviso por paciente, bloqueio de novas marcações (a série pula as datas suspensas e o aviso diz quais), "Reabrir" sem restaurar | `src/features/suspensao/suspender.ts`, `bloqueio.ts`, `src/app/(equipe)/admin/agenda/suspender/` | `suspender.int.test.ts`, `e2e/suspensao.spec.ts` |
-| Tela de avisos da suspensão ("Precisa ligar", "Já liguei", "Ciente") e recado no Início do paciente | `src/features/suspensao/avisos.ts`, `regras.ts`, `src/app/(equipe)/admin/agenda/suspensoes/`, `src/app/(paciente)/inicio/` | `avisos.int.test.ts`, `regras.test.ts`, `e2e/suspensao.spec.ts` |
-| "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
+| Tela de avisos da suspensão ("Precisa ligar", "Já liguei", "Ciente") e recado no Início do paciente | `src/features/suspensao/avisos.ts`, `regras.ts`, `src/app/(equipe)/admin/agenda/suspensoes/`, `src/app/(paciente)/inicio/(com-carregamento)/` | `avisos.int.test.ts`, `regras.test.ts`, `e2e/suspensao.spec.ts` |
+| "Vou comparecer" e "Não vou poder ir" | `responderPresenca` em `consultas.ts`, `src/app/(paciente)/inicio/(com-carregamento)/` | `consultas.int.test.ts`, `e2e/paciente.spec.ts` |
 | Cadastro de paciente em página própria (`/admin/pacientes/novo`), com 1 a 3 responsáveis ("Novo responsável") | `src/app/(equipe)/admin/pacientes/novo/`, `criarPaciente` em `cadastro.ts` | `cadastro.int.test.ts`, `e2e/admin.spec.ts` |
 | Busca de pacientes sem acento e filtro enquanto se digita (`unaccent`, até 1000 ids) | `LIMITE_DA_BUSCA` em `cadastro.ts`, `src/lib/busca.ts`, `BuscaDePacientes.tsx`, migration `unaccent` | `busca.int.test.ts`, `busca.test.ts`, `e2e/admin.spec.ts` |
 | "Nova consulta" escolhe o paciente por nome, sem acento e pelo teclado (até 1000 pacientes no cliente, 50 sugestões) | `src/components/EscolherPaciente.tsx`, `pacientesParaAgendar` em `cadastro.ts` | `busca.test.ts`, `e2e/admin.spec.ts` |
 | Estados de carregamento e medição dos tempos de navegação | `loading.tsx` em `src/app/(equipe)/admin/` e nas rotas do menu do paciente, `scripts/medir-navegacao.ts` | sem teste automatizado |
 | Cadastros de pacientes, equipe (só recepção, sem perfil) e configurações ("Como chegar à recepção") | `src/features/pacientes/cadastro.ts`, `equipe/`, `configuracoes/` | `cadastros.int.test.ts`, `e2e/admin.spec.ts` |
-| Início do paciente leva à recepção: dia, hora e "Venha à recepção da Fisioterapia" | `src/app/(paciente)/inicio/page.tsx` | `e2e/paciente.spec.ts` |
+| Início do paciente leva à recepção: dia, hora e "Venha à recepção da Fisioterapia" | `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` | `e2e/paciente.spec.ts` |
 
 ### Aplicativo instalável (PWA) com Web Push
 
@@ -92,6 +107,7 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | Segredos só em variáveis de ambiente, validadas | `src/lib/env.ts` | — |
 | Auditoria de quem fez o quê, sem telefone | `src/features/auditoria/`, `src/app/(equipe)/admin/auditoria/page.tsx` | `lgpd.int.test.ts`, `e2e/lgpd.spec.ts` |
 | Exportar (com os responsáveis), encerrar sessões (do celular próprio ou de um responsável), anonimizar e excluir sem derrubar o responsável nos outros pacientes | `src/features/pacientes/lgpd.ts`, `responsaveis.ts`, `src/app/(equipe)/admin/pacientes/[id]/` | `lgpd.int.test.ts`, `responsaveis.int.test.ts`, `e2e/lgpd.spec.ts` |
+| Avaliações da consulta: entram no exportar, no anonimizar e no excluir; o texto do comentário é apagado depois de 12 meses (rotina do cron de lembretes, `apagarComentariosAntigos`); a CSV e a lista da recepção não mostram nome nem telefone | `src/features/pacientes/lgpd.ts`, `src/features/avaliacoes/avaliacoes.ts`, `src/app/api/cron/lembretes/route.ts` | `lgpd.int.test.ts`, `avaliacoes.int.test.ts`, `route.int.test.ts` |
 | Página de privacidade pública, em linguagem simples | `src/app/(paciente)/privacidade/page.tsx` | `e2e/paciente.spec.ts` |
 | Tela "Como saber se é mesmo a clínica?" | `src/app/(paciente)/e-a-clinica/page.tsx` | `e2e/paciente.spec.ts` |
 
@@ -103,8 +119,8 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | "Aumentar letra", com três tamanhos lembrados no aparelho | `src/components/AumentarLetra.tsx` | `e2e/paciente.spec.ts` |
 | Botões com pelo menos 56 px de altura, sempre com texto | `src/components/Botao.tsx` | `esperarBotoesGrandes` em `e2e/apoio.ts` |
 | Navegação fixa de quatro itens | `src/components/NavPaciente.tsx` | `e2e/paciente.spec.ts` |
-| Uma ação principal por tela, confirmação em página própria, sem pop-up | `src/app/(paciente)/inicio/nao-vou/`, `inicio/sair/`, `src/app/(equipe)/admin/agenda/suspender/confirmar/`, `admin/agenda/suspensoes/[id]/reabrir/` | `e2e/paciente.spec.ts`, `e2e/suspensao.spec.ts` |
-| Recado da consulta cancelada por suspensão no Início, com "Ligar para a clínica" (sem um segundo botão igual na tela) | `src/app/(paciente)/inicio/page.tsx` | `e2e/suspensao.spec.ts` |
+| Uma ação principal por tela, confirmação em página própria, sem pop-up | `src/app/(paciente)/inicio/(com-carregamento)/nao-vou/`, `sair/`, `src/app/(equipe)/admin/agenda/suspender/confirmar/`, `admin/agenda/suspensoes/[id]/reabrir/` | `e2e/paciente.spec.ts`, `e2e/suspensao.spec.ts` |
+| Recado da consulta cancelada por suspensão no Início, com "Ligar para a clínica" (sem um segundo botão igual na tela) | `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` | `e2e/suspensao.spec.ts` |
 | Telas da equipe usáveis no celular da recepção: tabelas viram cartões | `.tabela-empilhada` em `src/app/globals.css` | `esperarTabelasSemRolagem` em `e2e/apoio.ts` |
 | Data por extenso ("Quinta-feira, 20 de novembro, às 14h") | `formatDataPorExtenso` em `src/lib/datas.ts` | `datas.test.ts` |
 | Campo de celular com máscara e teclado numérico | `src/components/CampoTelefone.tsx` | `e2e/entrada.spec.ts` |
