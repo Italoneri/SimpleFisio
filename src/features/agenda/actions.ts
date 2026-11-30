@@ -12,6 +12,7 @@ import {
   cancelarConsulta,
   criarConsulta,
   criarSerie,
+  diasDaSerie,
   marcarStatus,
   remarcarConsulta,
   responderPresenca,
@@ -45,6 +46,7 @@ function descreverSuspensao(datas: Date[]): string {
 
 const MENSAGEM_DE_ERRO: Record<Exclude<ErroAgenda["tipo"], "conflito" | "suspenso">, string> = {
   proibido: "Você não tem permissão para fazer isso.",
+  sem_datas: "Marque pelo menos uma data no calendário.",
   dados_invalidos: "O paciente não está mais disponível. Atualize a página.",
   nao_encontrada: "Consulta não encontrada. Atualize a página.",
   transicao_invalida: "Esta consulta não pode mais ser alterada desse jeito.",
@@ -56,15 +58,32 @@ function mensagemDoErro(erro: ErroAgenda): string {
   return MENSAGEM_DE_ERRO[erro.tipo];
 }
 
+const MAX_DIAS_DO_CALENDARIO = 60;
+const diasDoCalendario = z.array(dia).max(MAX_DIAS_DO_CALENDARIO, "Datas demais no calendário. Use a repetição semanal.");
+
 const esquemaAgendar = z.object({
   patientId: z.string().min(1, "Escolha o paciente na lista.").max(40),
   dia,
   hora,
   diasDaSemana: z.array(z.coerce.number().int().min(0).max(6)).max(7),
   semanas: z.coerce.number().int().min(1, "Informe por quantas semanas repetir.").max(26, "No máximo 26 semanas."),
+  desmarcadas: diasDoCalendario,
+  extras: diasDoCalendario,
 });
 
-/** Cria uma consulta, ou uma série quando algum dia da semana foi marcado. */
+type Agendamento = z.infer<typeof esquemaAgendar>;
+
+/** Um dia só e nenhuma repetição: consulta avulsa, com o aviso de consulta marcada. */
+function diaDaConsultaUnica(agendamento: Agendamento): string | undefined {
+  if (agendamento.diasDaSemana.length > 0) return undefined;
+  const dias = diasDaSerie({ ...agendamento, primeiroDia: agendamento.dia });
+  return dias.length === 1 ? dias[0] : undefined;
+}
+
+/**
+ * Cria uma consulta, ou uma série quando algum dia da semana foi marcado ou o calendário ganhou
+ * dias avulsos. Sem JavaScript o calendário não envia nada e vale só a repetição.
+ */
 export async function agendarAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
   const dados = esquemaAgendar.safeParse({
@@ -73,19 +92,21 @@ export async function agendarAction(_anterior: EstadoFormulario, formData: FormD
     hora: texto(formData, "hora"),
     diasDaSemana: textos(formData, "diasDaSemana"),
     semanas: texto(formData, "semanas") || "1",
+    desmarcadas: textos(formData, "desmarcadas"),
+    extras: textos(formData, "extras"),
   });
   if (!dados.success) return { erro: primeiroErro(dados.error) };
 
-  const { diasDaSemana, semanas, ...consulta } = dados.data;
-  const resultado =
-    diasDaSemana.length > 0
-      ? await criarSerie(session, { ...consulta, primeiroDia: consulta.dia, diasDaSemana, semanas })
-      : await criarConsulta(session, { ...consulta, startsAt: deLocalParaUtc(consulta.dia, consulta.hora) });
+  const agendamento = dados.data;
+  const diaUnico = diaDaConsultaUnica(agendamento);
+  const resultado = diaUnico
+    ? await criarConsulta(session, { patientId: agendamento.patientId, startsAt: deLocalParaUtc(diaUnico, agendamento.hora) })
+    : await criarSerie(session, { ...agendamento, primeiroDia: agendamento.dia });
   if (!resultado.ok) return { erro: mensagemDoErro(resultado.error) };
 
   // O aviso ao paciente sai logo depois da resposta; se falhar, o job periódico envia.
   after(enviarAvisosAgora);
-  redirect(`/admin/agenda?dia=${consulta.dia}`);
+  redirect(`/admin/agenda?dia=${diaUnico ?? agendamento.dia}`);
 }
 
 const esquemaRemarcar = z.object({ id, dia, hora });

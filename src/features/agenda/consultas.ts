@@ -7,7 +7,14 @@ import { err, ok, type Result } from "@/lib/result";
 import type { Appointment, AppointmentStatus, PatientResponse } from "@/generated/prisma/client";
 import { horariosSuspensos } from "@/features/suspensao/bloqueio";
 import { contarPorDia } from "./calendario";
-import { expandirRecorrencia, resumoDaSerie, type Intervalo } from "./recorrencia";
+import {
+  diasDoPadrao,
+  diasEscolhidos,
+  intervaloNoDia,
+  resumoDoAvisoDaSerie,
+  sobrepoe,
+  type Intervalo,
+} from "./recorrencia";
 import { podeTransicionar, STATUS_ATIVOS } from "./status";
 
 export type Ator = { userId: string; role: "ADMIN" };
@@ -20,6 +27,8 @@ export type ErroAgenda =
   | { tipo: "dados_invalidos" }
   | { tipo: "nao_encontrada" }
   | { tipo: "transicao_invalida" }
+  /** Todas as datas da série foram tiradas no calendário. */
+  | { tipo: "sem_datas" }
   | { tipo: "conflito"; conflitos: Conflito[] }
   /** O horário (ou alguma data da série) encosta numa suspensão de atendimento ativa. */
   | { tipo: "suspenso"; datas: Date[] };
@@ -32,7 +41,16 @@ export type NovaSerie = {
   diasDaSemana: number[];
   hora: string;
   semanas: number;
+  /** Dias do padrão tirados no calendário (AAAA-MM-DD). */
+  desmarcadas?: string[];
+  /** Dias fora do padrão acrescentados no calendário (AAAA-MM-DD). */
+  extras?: string[];
 };
+
+/** Dias em que a série vai cair: o padrão semanal, menos os tirados, mais os avulsos. */
+export function diasDaSerie(input: NovaSerie): string[] {
+  return diasEscolhidos({ padrao: diasDoPadrao(input), desmarcadas: input.desmarcadas ?? [], extras: input.extras ?? [] });
+}
 
 const DURACAO_PADRAO_MIN = 50;
 const LIMITE_DA_AGENDA = 500;
@@ -65,8 +83,6 @@ export async function travarAgenda(tx: Tx): Promise<void> {
   // O ::text existe porque o Prisma não sabe ler o retorno void da função.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CHAVE_DA_AGENDA}::bigint)::text`;
 }
-
-const sobrepoe = (a: Intervalo, b: Intervalo): boolean => a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 
 /** Horários em que o paciente já tem consulta. */
 async function buscarConflitos(
@@ -188,8 +204,9 @@ export async function criarSerie(
   if (actor.role !== "ADMIN") return PROIBIDO;
   if (!(await pacienteAtivo(input.patientId))) return err({ tipo: "dados_invalidos" });
 
-  const intervalos = expandirRecorrencia({ ...input, duracaoMin: await duracaoPadrao() });
-  if (intervalos.length === 0) return err({ tipo: "dados_invalidos" });
+  const duracaoMin = await duracaoPadrao();
+  const intervalos = diasDaSerie(input).map((dia) => intervaloNoDia(dia, input.hora, duracaoMin));
+  if (intervalos.length === 0) return err({ tipo: "sem_datas" });
 
   return comBloqueioDeConflito(input.patientId, intervalos, () =>
     db.$transaction(async (tx) => {
@@ -235,10 +252,16 @@ async function avisarSerieCriada(
   tx: Tx,
   dados: { seriesId: string; input: NovaSerie; marcadas: Intervalo[]; puladas: Date[]; agora: Date },
 ): Promise<void> {
-  const futuras = dados.marcadas.filter((intervalo) => intervalo.startsAt > dados.agora);
-  const primeira = futuras.at(0);
-  const ultima = futuras.at(-1);
-  if (!primeira || !ultima) return;
+  const summary = resumoDoAvisoDaSerie(
+    {
+      ...dados.input,
+      marcadas: dados.marcadas.map((intervalo) => intervalo.startsAt),
+      suspensas: dados.puladas,
+      desmarcadas: dados.input.desmarcadas ?? [],
+    },
+    dados.agora,
+  );
+  if (!summary) return;
 
   // Uma mensagem-resumo só: dezenas de avisos de uma vez pareceriam golpe.
   await enfileirarAviso(tx, {
@@ -246,12 +269,7 @@ async function avisarSerieCriada(
     dedupeKey: chaveSerie(dados.seriesId, "SERIE_CRIADA", dados.agora),
     patientId: dados.input.patientId,
     seriesId: dados.seriesId,
-    summary: resumoDaSerie({
-      diasDaSemana: dados.input.diasDaSemana,
-      primeira: primeira.startsAt,
-      ultima: ultima.startsAt,
-      puladas: dados.puladas,
-    }),
+    summary,
     scheduledFor: dados.agora,
   });
 }

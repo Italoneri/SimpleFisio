@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { contarPorDia, lerMes, ocupacaoDoDia, semanasDoMes, somarMeses } from "./calendario";
+import {
+  contarPorDia,
+  diasSuspensosNoHorario,
+  lerMes,
+  ocupacaoDoDia,
+  semanasDoMes,
+  situacaoNoCalendario,
+  somarMeses,
+  suspensoesPorDia,
+  textoDaSuspensaoNoDia,
+  type PreviaDoCalendario,
+} from "./calendario";
 
 describe("ocupacaoDoDia", () => {
   it.each([
@@ -76,5 +87,71 @@ describe("contarPorDia", () => {
     expect(contagem.get("2026-11-20")).toBe(3);
     expect(contagem.get("2026-11-21")).toBe(1);
     expect(contagem.get("2026-11-22")).toBeUndefined();
+  });
+});
+
+// São Paulo é UTC-3: 3 de dezembro às 0h local = 03:00Z.
+const DIA_TODO_3_DEZ = { startsAt: new Date("2026-12-03T03:00:00Z"), endsAt: new Date("2026-12-04T02:59:00Z") };
+const MANHA_3_DEZ = { startsAt: new Date("2026-12-03T11:00:00Z"), endsAt: new Date("2026-12-03T15:00:00Z") };
+
+describe("suspensoesPorDia", () => {
+  it("marca só o dia de uma suspensão do dia todo", () => {
+    expect([...suspensoesPorDia([DIA_TODO_3_DEZ]).keys()]).toEqual(["2026-12-03"]);
+  });
+
+  it("divide em dois dias a suspensão que passa da meia-noite", () => {
+    const noite = { startsAt: new Date("2026-12-03T23:00:00Z"), endsAt: new Date("2026-12-04T05:00:00Z") };
+
+    const porDia = suspensoesPorDia([noite]);
+
+    expect([...porDia.keys()]).toEqual(["2026-12-03", "2026-12-04"]);
+    expect(porDia.get("2026-12-04")?.[0].startsAt.toISOString()).toBe("2026-12-04T03:00:00.000Z");
+  });
+});
+
+describe("textoDaSuspensaoNoDia", () => {
+  it.each([
+    ["o dia todo", [DIA_TODO_3_DEZ], "atendimento suspenso o dia todo"],
+    ["uma parte do dia", [MANHA_3_DEZ], "atendimento suspenso das 8h às 12h"],
+  ])("descreve %s", (_caso, trechos, esperado) => {
+    expect(textoDaSuspensaoNoDia("2026-12-03", trechos)).toBe(esperado);
+  });
+});
+
+describe("diasSuspensosNoHorario", () => {
+  it.each([
+    ["dentro da suspensão parcial", "09:00", ["2026-12-03"]],
+    ["fora da suspensão parcial", "14:00", []],
+    ["que termina depois do início da suspensão", "07:30", ["2026-12-03"]],
+  ])("considera a consulta %s", (_caso, hora, esperado) => {
+    expect([...diasSuspensosNoHorario([MANHA_3_DEZ], { hora, duracaoMin: 50 })]).toEqual(esperado);
+  });
+
+  it("pega a consulta da noite anterior que avança sobre a suspensão", () => {
+    expect([...diasSuspensosNoHorario([DIA_TODO_3_DEZ], { hora: "23:30", duracaoMin: 50 })]).toEqual([
+      "2026-12-02",
+      "2026-12-03",
+    ]);
+  });
+});
+
+describe("situacaoNoCalendario", () => {
+  const PREVIA: PreviaDoCalendario = {
+    hoje: "2026-12-01",
+    padrao: new Set(["2026-12-01", "2026-12-08", "2026-12-15"]),
+    escolhidos: new Set(["2026-12-01", "2026-12-10", "2026-12-15"]),
+    suspensos: new Set(["2026-12-15", "2026-12-17"]),
+  };
+
+  it.each([
+    ["2026-12-01", "marcada"],
+    ["2026-12-10", "avulsa"],
+    ["2026-12-08", "tirada"],
+    ["2026-12-15", "suspensa_na_serie"],
+    ["2026-12-17", "suspensa"],
+    ["2026-12-20", "livre"],
+    ["2026-11-30", "passado"],
+  ] as const)("mostra %s como %s", (dia, esperada) => {
+    expect(situacaoNoCalendario(dia, PREVIA)).toBe(esperada);
   });
 });

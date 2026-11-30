@@ -4,9 +4,12 @@ import {
   ocupacaoDoDia,
   semanasDoMes,
   somarMeses,
+  suspensoesPorDia,
+  textoDaSuspensaoNoDia,
   type Ocupacao,
 } from "@/features/agenda/calendario";
 import { consultasPorDia } from "@/features/agenda/consultas";
+import { suspensoesAtivasEntre } from "@/features/suspensao/suspender";
 import { deLocalParaUtc, formatDiaPorExtenso, formatMesEAno } from "@/lib/datas";
 import { classesBotaoPequeno } from "./Botao";
 
@@ -47,23 +50,43 @@ function textoDaQuantidade(quantidade: number): string {
   return quantidade === 1 ? "1 consulta" : `${quantidade} consultas`;
 }
 
-type DiaDoCalendarioProps = { dia: string; quantidade: number; selecionado: boolean; ehHoje: boolean; href: string };
+type DiaDoCalendarioProps = {
+  dia: string;
+  quantidade: number;
+  selecionado: boolean;
+  ehHoje: boolean;
+  href: string;
+  /** "atendimento suspenso das 8h às 12h", quando há suspensão ativa no dia. */
+  suspensao: string | undefined;
+};
 
-function DiaDoCalendario({ dia, quantidade, selecionado, ehHoje, href }: DiaDoCalendarioProps) {
+function DiaDoCalendario({ dia, quantidade, selecionado, ehHoje, href, suspensao }: DiaDoCalendarioProps) {
   const porExtenso = formatDiaPorExtenso(deLocalParaUtc(dia, MEIO_DIA));
   const marcaDeHoje = ehHoje ? " (hoje)" : "";
+  const marcaDeSuspensao = suspensao ? `, ${suspensao}` : "";
   const destaque = selecionado ? "ring-2 ring-texto ring-offset-1" : "";
 
   return (
     <Link
       href={href}
-      aria-label={`${porExtenso}${marcaDeHoje}: ${textoDaQuantidade(quantidade)}`}
+      title={suspensao}
+      aria-label={`${porExtenso}${marcaDeHoje}: ${textoDaQuantidade(quantidade)}${marcaDeSuspensao}`}
       aria-current={selecionado ? "date" : undefined}
-      className={`flex min-h-11 flex-col items-center justify-center rounded-md border-2 text-sm font-bold leading-tight no-underline ${CLASSES_DA_OCUPACAO[ocupacaoDoDia(quantidade)]} ${destaque}`}
+      className={`relative flex min-h-11 flex-col items-center justify-center rounded-md border-2 text-sm font-bold leading-tight no-underline ${CLASSES_DA_OCUPACAO[ocupacaoDoDia(quantidade)]} ${destaque}`}
     >
       <span className={ehHoje ? "underline decoration-2 underline-offset-2" : ""}>{Number(dia.slice(8))}</span>
       {quantidade > 0 ? <span className="text-xs font-normal">{quantidade}</span> : null}
+      {suspensao ? <MarcaDeSuspensao className="absolute right-0 top-0" /> : null}
     </Link>
+  );
+}
+
+/** Símbolo de atendimento suspenso, igual no calendário e na legenda. */
+function MarcaDeSuspensao({ className = "" }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={`text-xs font-bold leading-none text-perigo ${className}`}>
+      ⊘
+    </span>
   );
 }
 
@@ -76,6 +99,10 @@ function Legenda() {
           {LEGENDA_DE_OCUPACAO[ocupacao]} consultas
         </li>
       ))}
+      <li className="flex items-center gap-1">
+        <MarcaDeSuspensao />
+        atendimento suspenso
+      </li>
     </ul>
   );
 }
@@ -83,10 +110,16 @@ function Legenda() {
 /** Calendário do mês com a quantidade de consultas por dia. Usa <details>: funciona sem JavaScript. */
 export async function CalendarioDaAgenda({ dia, hoje, mesAberto, linkDoDia, linkDoMes }: CalendarioDaAgendaProps) {
   const mes = mesAberto ?? dia.slice(0, 7);
-  const contagem = await consultasPorDia({
+  const periodo = {
     inicio: deLocalParaUtc(`${mes}-01`, "00:00"),
     fim: deLocalParaUtc(`${somarMeses(mes, 1)}-01`, "00:00"),
-  });
+  };
+  const [contagem, suspensoes] = await Promise.all([consultasPorDia(periodo), suspensoesAtivasEntre(periodo)]);
+  const suspensasPorDia = suspensoesPorDia(suspensoes);
+  const suspensaoDoDia = (diaDaGrade: string): string | undefined => {
+    const trechos = suspensasPorDia.get(diaDaGrade);
+    return trechos ? textoDaSuspensaoNoDia(diaDaGrade, trechos) : undefined;
+  };
   const nomeDoMes = formatMesEAno(mes);
 
   return (
@@ -125,6 +158,7 @@ export async function CalendarioDaAgenda({ dia, hoje, mesAberto, linkDoDia, link
                   selecionado={diaDaGrade === dia}
                   ehHoje={diaDaGrade === hoje}
                   href={linkDoDia(diaDaGrade)}
+                  suspensao={suspensaoDoDia(diaDaGrade)}
                 />
               ) : (
                 <span key={diaDaGrade} aria-hidden="true" />

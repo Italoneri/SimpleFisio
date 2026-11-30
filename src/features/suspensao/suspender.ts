@@ -13,6 +13,8 @@ export type ErroDeSuspensao = "proibido" | "nao_encontrada";
 
 const LIMITE_DE_CONSULTAS = 1000;
 const LIMITE_DA_LISTA = 100;
+/** Bem acima do que a clínica suspende em seis meses. */
+const LIMITE_DO_CALENDARIO = 200;
 
 /**
  * Consultas ativas que ainda não começaram e encostam no intervalo. Quem já começou fica como
@@ -148,5 +150,15 @@ export function listarSuspensoes() {
     orderBy: { startsAt: "desc" },
     include: { _count: { select: { appointments: true } } },
     take: LIMITE_DA_LISTA,
+  });
+}
+
+/** Suspensões ativas que encostam no período, para marcar os calendários. */
+export function suspensoesAtivasEntre(periodo: { inicio: Date; fim: Date }): Promise<Intervalo[]> {
+  return db.serviceSuspension.findMany({
+    where: { reopenedAt: null, startsAt: { lt: periodo.fim }, endsAt: { gt: periodo.inicio } },
+    orderBy: { startsAt: "asc" },
+    select: { startsAt: true, endsAt: true },
+    take: LIMITE_DO_CALENDARIO,
   });
 }

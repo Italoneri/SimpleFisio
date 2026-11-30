@@ -1,5 +1,6 @@
-import { diaLocal, somarDias } from "@/lib/datas";
+import { deLocalParaUtc, diaLocal, formatHora, somarDias } from "@/lib/datas";
 import { diasDaSemanaDe } from "./periodo";
+import { intervaloNoDia, sobrepoe, type Intervalo } from "./recorrencia";
 
 /** Ocupação de um dia no calendário, pela quantidade de consultas marcadas. */
 export type Ocupacao = "livre" | "pouca" | "media" | "cheia";
@@ -53,4 +54,83 @@ export function contarPorDia(inicios: readonly Date[]): ReadonlyMap<string, numb
     const dia = diaLocal(inicio);
     return contagem.set(dia, (contagem.get(dia) ?? 0) + 1);
   }, new Map<string, number>());
+}
+
+const inicioDoDia = (dia: string): Date => deLocalParaUtc(dia, "00:00");
+const ULTIMO_MINUTO = "23:59";
+
+/** Dias locais que um intervalo toca; o fim é exclusivo (até 0h do dia seguinte não conta). */
+function diasDoIntervalo(intervalo: Intervalo): string[] {
+  const primeiro = diaLocal(intervalo.startsAt);
+  const ultimo = diaLocal(new Date(intervalo.endsAt.getTime() - 1));
+  return Array.from({ length: diasEntre(primeiro, ultimo) + 1 }, (_, i) => somarDias(primeiro, i));
+}
+
+/** Pedaço de cada suspensão que cai em cada dia, para marcar o calendário. */
+export function suspensoesPorDia(suspensoes: readonly Intervalo[]): ReadonlyMap<string, Intervalo[]> {
+  return suspensoes
+    .flatMap((suspensao) =>
+      diasDoIntervalo(suspensao).map((dia) => {
+        const inicio = Math.max(suspensao.startsAt.getTime(), inicioDoDia(dia).getTime());
+        const fim = Math.min(suspensao.endsAt.getTime(), inicioDoDia(somarDias(dia, 1)).getTime());
+        return [dia, { startsAt: new Date(inicio), endsAt: new Date(fim) }] as const;
+      }),
+    )
+    .reduce(
+      (porDia, [dia, trecho]) => porDia.set(dia, [...(porDia.get(dia) ?? []), trecho]),
+      new Map<string, Intervalo[]>(),
+    );
+}
+
+const pegaODiaTodo = (dia: string, trecho: Intervalo): boolean =>
+  trecho.startsAt <= inicioDoDia(dia) && trecho.endsAt >= deLocalParaUtc(dia, ULTIMO_MINUTO);
+
+/** "atendimento suspenso o dia todo" ou "atendimento suspenso das 8h às 12h e das 14h às 16h". */
+export function textoDaSuspensaoNoDia(dia: string, trechos: readonly Intervalo[]): string {
+  if (trechos.some((trecho) => pegaODiaTodo(dia, trecho))) return "atendimento suspenso o dia todo";
+  const horarios = trechos.map((trecho) => `das ${formatHora(trecho.startsAt)} às ${formatHora(trecho.endsAt)}`);
+  return `atendimento suspenso ${horarios.join(" e ")}`;
+}
+
+// ---------- Calendário da nova consulta ----------
+
+/** Como cada dia aparece no calendário da nova consulta. */
+export type SituacaoDoDia = "marcada" | "avulsa" | "tirada" | "suspensa_na_serie" | "suspensa" | "livre" | "passado";
+
+export type PreviaDoCalendario = {
+  hoje: string;
+  /** Dias que a repetição gera. */
+  padrao: ReadonlySet<string>;
+  /** Dias que vão ser enviados: padrão menos os tirados, mais os avulsos. */
+  escolhidos: ReadonlySet<string>;
+  /** Dias em que o horário escolhido cai num atendimento suspenso. */
+  suspensos: ReadonlySet<string>;
+};
+
+function situacaoDeDiaEscolhido(dia: string, previa: PreviaDoCalendario): SituacaoDoDia {
+  if (previa.suspensos.has(dia)) return "suspensa_na_serie";
+  return previa.padrao.has(dia) ? "marcada" : "avulsa";
+}
+
+export function situacaoNoCalendario(dia: string, previa: PreviaDoCalendario): SituacaoDoDia {
+  if (previa.escolhidos.has(dia)) return situacaoDeDiaEscolhido(dia, previa);
+  if (previa.suspensos.has(dia)) return "suspensa";
+  if (previa.padrao.has(dia)) return "tirada";
+  return dia < previa.hoje ? "passado" : "livre";
+}
+
+/**
+ * Dias em que uma consulta no horário escolhido encostaria numa suspensão. Olha também o dia
+ * anterior a cada suspensão: uma consulta às 23h30 avança sobre o dia seguinte.
+ */
+export function diasSuspensosNoHorario(
+  suspensoes: readonly Intervalo[],
+  horario: { hora: string; duracaoMin: number },
+): ReadonlySet<string> {
+  const candidatos = [...suspensoesPorDia(suspensoes).keys()].flatMap((dia) => [somarDias(dia, -1), dia]);
+  const suspenso = (dia: string): boolean => {
+    const consulta = intervaloNoDia(dia, horario.hora, horario.duracaoMin);
+    return suspensoes.some((suspensao) => sobrepoe(consulta, suspensao));
+  };
+  return new Set(candidatos.filter(suspenso));
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { expandirRecorrencia, resumoDaSerie } from "./recorrencia";
+import {
+  diasDoPadrao,
+  diasEscolhidos,
+  expandirRecorrencia,
+  resumoDaSerie,
+  resumoDeDatasAvulsas,
+  resumoDoAvisoDaSerie,
+} from "./recorrencia";
 import { podeTransicionar } from "./status";
 
 describe("expandirRecorrencia", () => {
@@ -91,6 +98,80 @@ describe("resumoDaSerie", () => {
 
       expect(resumo).toBe("toda terça às 14h, de 17 de novembro a 15 de dezembro");
     });
+  });
+});
+
+describe("diasDoPadrao", () => {
+  it("usa só o primeiro dia quando nenhum dia da semana foi marcado", () => {
+    expect(diasDoPadrao({ primeiroDia: "2026-12-01", diasDaSemana: [], semanas: 8 })).toEqual(["2026-12-01"]);
+  });
+
+  it("gera os dias da repetição", () => {
+    expect(diasDoPadrao({ primeiroDia: "2026-12-01", diasDaSemana: [2], semanas: 3 })).toEqual([
+      "2026-12-01",
+      "2026-12-08",
+      "2026-12-15",
+    ]);
+  });
+});
+
+describe("diasEscolhidos", () => {
+  const PADRAO = ["2026-12-01", "2026-12-08", "2026-12-15"];
+
+  it.each([
+    ["mantém o padrão sem mudanças", [], [], PADRAO],
+    ["tira um dia do padrão", ["2026-12-08"], [], ["2026-12-01", "2026-12-15"]],
+    ["acrescenta um dia avulso em ordem", [], ["2026-12-10"], ["2026-12-01", "2026-12-08", "2026-12-10", "2026-12-15"]],
+    ["não repete um avulso que já é do padrão", [], ["2026-12-08"], PADRAO],
+    ["fica vazio quando tudo foi tirado", PADRAO, [], []],
+  ])("%s", (_caso, desmarcadas, extras, esperado) => {
+    expect(diasEscolhidos({ padrao: PADRAO, desmarcadas, extras })).toEqual(esperado);
+  });
+});
+
+describe("resumoDeDatasAvulsas", () => {
+  it("lista as datas e a hora", () => {
+    const resumo = resumoDeDatasAvulsas([new Date("2026-12-02T17:00:00Z"), new Date("2026-12-09T17:00:00Z")]);
+
+    expect(resumo).toBe("em 2 de dezembro e 9 de dezembro, às 14h");
+  });
+});
+
+describe("resumoDoAvisoDaSerie", () => {
+  const AGORA = new Date("2026-11-30T12:00:00Z");
+  // Terças de dezembro às 14h: 1, 8, 15, 22 e 29.
+  const TERCAS = { diasDaSemana: [2], primeiroDia: "2026-12-01", semanas: 5, hora: "14:00" };
+  const as14h = (dia: string): Date => new Date(`2026-12-${dia}T17:00:00Z`);
+
+  it("cita as datas tiradas, as suspensas e as avulsas", () => {
+    const resumo = resumoDoAvisoDaSerie(
+      {
+        ...TERCAS,
+        marcadas: [as14h("01"), as14h("10"), as14h("22"), as14h("29")],
+        suspensas: [as14h("15")],
+        desmarcadas: ["2026-12-08"],
+      },
+      AGORA,
+    );
+
+    expect(resumo).toBe(
+      "toda terça às 14h, de 1 de dezembro a 29 de dezembro, menos 8 de dezembro e 15 de dezembro, e também em 10 de dezembro",
+    );
+  });
+
+  it("lista as datas quando não há repetição semanal", () => {
+    const resumo = resumoDoAvisoDaSerie(
+      { ...TERCAS, diasDaSemana: [], marcadas: [as14h("01"), as14h("03")], suspensas: [], desmarcadas: [] },
+      AGORA,
+    );
+
+    expect(resumo).toBe("em 1 de dezembro e 3 de dezembro, às 14h");
+  });
+
+  it("não avisa quando todas as datas já passaram", () => {
+    const resumo = resumoDoAvisoDaSerie({ ...TERCAS, marcadas: [as14h("01")], suspensas: [], desmarcadas: [] }, as14h("02"));
+
+    expect(resumo).toBeNull();
   });
 });
 

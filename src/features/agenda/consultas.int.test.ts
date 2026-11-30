@@ -160,6 +160,52 @@ describe("agenda", () => {
       expect(await db.appointment.count()).toBe(1);
       expect(await db.appointmentSeries.count()).toBe(0);
     });
+
+    it("tira as datas desmarcadas, acrescenta as avulsas e conta tudo no aviso", async () => {
+      const resultado = await criarSerie(
+        c.admin,
+        {
+          patientId: c.pacienteId,
+          primeiroDia: "2026-11-17",
+          diasDaSemana: [2],
+          hora: "14:00",
+          semanas: 3,
+          desmarcadas: ["2026-11-24"],
+          extras: ["2026-11-26"],
+        },
+        AGORA,
+      );
+
+      expect(resultado).toMatchObject({ ok: true, value: { total: 3 } });
+      const inicios = (await db.appointment.findMany({ orderBy: { startsAt: "asc" } })).map((a) => a.startsAt);
+      expect(inicios).toEqual([h("17", "17:00"), h("26", "17:00"), new Date("2026-12-01T17:00:00Z")]);
+      expect(await db.reminder.findFirst()).toMatchObject({
+        kind: "SERIE_CRIADA",
+        summary: "toda terça às 14h, de 17 de novembro a 1 de dezembro, menos 24 de novembro, e também em 26 de novembro",
+      });
+    });
+
+    it("cria uma série só de datas avulsas, sem dia da semana", async () => {
+      const resultado = await criarSerie(
+        c.admin,
+        { patientId: c.pacienteId, primeiroDia: "2026-11-17", diasDaSemana: [], hora: "14:00", semanas: 1, extras: ["2026-11-19"] },
+        AGORA,
+      );
+
+      expect(resultado).toMatchObject({ ok: true, value: { total: 2 } });
+      expect(await db.reminder.findFirst()).toMatchObject({ summary: "em 17 de novembro e 19 de novembro, às 14h" });
+    });
+
+    it("recusa quando todas as datas foram tiradas", async () => {
+      const vazia = await criarSerie(
+        c.admin,
+        { patientId: c.pacienteId, primeiroDia: "2026-11-17", diasDaSemana: [2], hora: "14:00", semanas: 1, desmarcadas: ["2026-11-17"] },
+        AGORA,
+      );
+
+      expect(vazia).toEqual({ ok: false, error: { tipo: "sem_datas" } });
+      expect(await db.appointmentSeries.count()).toBe(0);
+    });
   });
 
   describe("remarcarConsulta", () => {

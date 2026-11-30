@@ -1,7 +1,5 @@
-import type { Intervalo } from "@/features/agenda/recorrencia";
+import { sobrepoe, type Intervalo } from "@/features/agenda/recorrencia";
 import type { Tx } from "@/lib/db";
-
-const encosta = (a: Intervalo, b: Intervalo): boolean => a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 
 /**
  * Inícios dos intervalos que encostam em uma suspensão de atendimento ativa. Roda dentro da
@@ -20,6 +18,6 @@ export async function horariosSuspensos(tx: Tx, intervalos: readonly Intervalo[]
     take: 200,
   });
   return intervalos
-    .filter((intervalo) => ativas.some((suspensao) => encosta(intervalo, suspensao)))
+    .filter((intervalo) => ativas.some((suspensao) => sobrepoe(intervalo, suspensao)))
     .map((intervalo) => intervalo.startsAt);
 }
