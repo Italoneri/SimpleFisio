@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { somarMinutos } from "@/lib/datas";
 import {
   consultaParaAvaliar,
+  limiteDosComentariosAntigos,
   normalizarComentario,
   quemResponde,
   rotuloDaNota,
@@ -113,5 +114,11 @@ describe("normalizarComentario", () => {
   it("conta quebras de linha como um caractere", () => {
     expect(normalizarComentario("a\r\n".repeat(250).concat("b"))?.length).toBe(501);
     expect(normalizarComentario("a\r\n".repeat(250))?.length).toBe(499);
+  });
+});
+
+describe("limiteDosComentariosAntigos", () => {
+  it("volta 12 meses de calendário, em UTC", () => {
+    expect(limiteDosComentariosAntigos(new Date("2026-11-29T12:00:00Z"))).toEqual(new Date("2025-11-29T12:00:00Z"));
   });
 });

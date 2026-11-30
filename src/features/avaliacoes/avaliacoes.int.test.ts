@@ -4,7 +4,7 @@ import type { AppointmentStatus, PatientResponse } from "@/generated/prisma/clie
 import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
-import { avaliacaoParaDetalhar, avaliacaoPendente, contarMais, darNota, type Detalhes } from "./avaliacoes";
+import { apagarComentariosAntigos, avaliacaoParaDetalhar, avaliacaoPendente, contarMais, darNota, type Detalhes } from "./avaliacoes";
 
 const AGORA = new Date("2026-12-03T18:00:00Z"); // quinta, 15h em São Paulo
 const MAIS_NADA: Detalhes = { temas: [], comentario: "", querContato: false };
@@ -153,5 +153,29 @@ describe("avaliação da consulta", () => {
     expect(linha?.detailsAt).toBeNull();
     expect(linha?.comment).toBeNull();
     expect(await avaliacaoParaDetalhar(maria, consultaId)).not.toBeNull();
+  });
+
+  it("apagaSoComentariosComMaisDe12Meses", async () => {
+    const dados = { patientId: mariaId, respondent: "PACIENTE", rating: 5, comment: "texto" } as const;
+    const velha = await db.appointmentFeedback.create({
+      data: { ...dados, appointmentId: consultaId, respondentKey: "paciente", createdAt: new Date("2025-10-29T12:00:00Z") },
+    });
+    const outraConsultaId = await criarConsultaDe(mariaId, { minutos: 60 * 24 });
+    const recente = await db.appointmentFeedback.create({
+      data: { ...dados, appointmentId: outraConsultaId, respondentKey: "paciente", createdAt: new Date("2025-12-29T12:00:00Z") },
+    });
+
+    expect(await apagarComentariosAntigos(new Date("2026-11-29T12:00:00Z"))).toBe(1);
+    expect(await apagarComentariosAntigos(new Date("2026-11-29T12:00:00Z"))).toBe(0);
+
+    expect(await db.appointmentFeedback.findUniqueOrThrow({ where: { id: velha.id } })).toMatchObject({
+      comment: null,
+      rating: 5,
+      commentErasedAt: new Date("2026-11-29T12:00:00Z"),
+    });
+    expect(await db.appointmentFeedback.findUniqueOrThrow({ where: { id: recente.id } })).toMatchObject({
+      comment: "texto",
+      commentErasedAt: null,
+    });
   });
 });

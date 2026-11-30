@@ -8,6 +8,7 @@ import {
   chaveDaPessoa,
   consultaParaAvaliar,
   inicioDaJanela,
+  limiteDosComentariosAntigos,
   normalizarComentario,
   podeSerAvaliada,
   quemResponde,
@@ -195,4 +196,13 @@ export async function contarMais(
     data: { topics: detalhes.temas, comment: comentario, wantsContact: detalhes.querContato, detailsAt: agora },
   });
   return count === 0 ? err("nao_pode_detalhar") : ok("gravados");
+}
+
+/** Retenção (LGPD): o texto some depois de 12 meses; nota e temas ficam. Idempotente. */
+export async function apagarComentariosAntigos(agora: Date = new Date()): Promise<number> {
+  const { count } = await db.appointmentFeedback.updateMany({
+    where: { comment: { not: null }, createdAt: { lt: limiteDosComentariosAntigos(agora) } },
+    data: { comment: null, commentErasedAt: agora },
+  });
+  return count;
 }

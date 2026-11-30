@@ -46,6 +46,13 @@ export const ROTULO_DO_TEMA: Record<FeedbackTopic, string> = {
   OUTRO: "Outro assunto",
 };
 
+/** Comentários criados antes disto perdem o texto: 12 meses de calendário antes de `agora`, em UTC. */
+export function limiteDosComentariosAntigos(agora: Date): Date {
+  const limite = new Date(agora);
+  limite.setUTCMonth(limite.getUTCMonth() - MESES_DO_COMENTARIO);
+  return limite;
+}
+
 export type Pessoa = { tipo: "PACIENTE" } | { tipo: "RESPONSAVEL"; guardianId: string };
 
 /** O celular verificado da sessão diz quem está respondendo; o do paciente vale antes dos responsáveis. */

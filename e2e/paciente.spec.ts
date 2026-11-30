@@ -172,6 +172,9 @@ test.describe("falar com a clínica e confiança", () => {
     await expect(page.getByRole("heading", { name: "Privacidade" })).toBeVisible();
     await expect(page.getByText("do paciente: nome e celular")).toBeVisible();
     await expect(page.getByText("do responsável (opcional): nome e celular")).toBeVisible();
+    await expect(page.getByText("as avaliações das consultas, se você quiser responder")).toBeVisible();
+    await expect(page.getByText("o texto é apagado depois de 12 meses")).toBeVisible();
+    await expect(page.getByText("Também não guardamos nada sobre sua saúde")).toHaveCount(0);
     await esperarTelaAcessivel(page);
   });
 

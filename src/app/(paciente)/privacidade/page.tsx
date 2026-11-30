@@ -23,6 +23,10 @@ export default async function PaginaPrivacidade() {
           <li>do paciente: nome e celular;</li>
           <li>do responsável (opcional): nome e celular;</li>
           <li>os dias e horários das consultas;</li>
+          <li>
+            as avaliações das consultas, se você quiser responder: a nota, os assuntos marcados e o que você
+            escrever.
+          </li>
           <li>se a consulta foi realizada, se o paciente faltou ou se foi cancelada.</li>
         </ul>
       </section>
@@ -43,8 +47,9 @@ export default async function PaginaPrivacidade() {
           O que este aplicativo não guarda
         </h2>
         <p className="text-lg">
-          Não guardamos CPF, endereço, data de nascimento, e-mail nem dados de banco. Também não
-          guardamos nada sobre sua saúde, seu tratamento ou seus exames.
+          Não guardamos CPF, endereço, data de nascimento, e-mail nem dados de banco. Não pedimos nada sobre
+          sua saúde, seu tratamento ou seus exames. Se você escrever algo na avaliação, o texto é apagado
+          depois de 12 meses.
         </p>
       </section>
 

@@ -1,6 +1,8 @@
 import type { Ator } from "@/features/agenda/consultas";
 import { registrarAuditoria } from "@/features/auditoria/registrar";
 import { pacientesDoTelefone } from "@/features/auth/otp";
+import type { FeedbackTopic } from "@/generated/prisma/client";
+import { diaLocal } from "@/lib/datas";
 import { db, type Tx } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
 import type { ErroDeCadastro } from "./cadastro";
@@ -21,6 +23,15 @@ export type ExportacaoPaciente = {
     fim: string;
     status: string;
     respostaDoPaciente: string | null;
+  }[];
+  avaliacoes: {
+    diaDaConsulta: string;
+    quemRespondeu: string;
+    nota: number | null;
+    temas: FeedbackTopic[];
+    comentario: string | null;
+    pediuContato: boolean;
+    respondidaEm: string;
   }[];
   lembretes: {
     tipo: string;
@@ -67,6 +78,11 @@ async function retirarTodosOsNumeros(tx: Tx, id: string, numeros: string[], agor
   return total;
 }
 
+function quemRespondeu(respondentKey: string, nomeDoResponsavel: string | undefined): string {
+  if (respondentKey === "paciente") return "paciente";
+  return nomeDoResponsavel ?? "responsável removido";
+}
+
 export async function exportarPaciente(
   actor: Ator,
   id: string,
@@ -80,6 +96,11 @@ export async function exportarPaciente(
       guardians: { orderBy: { createdAt: "asc" } },
       appointments: { orderBy: { startsAt: "asc" }, take: LIMITE_DA_EXPORTACAO },
       reminders: { orderBy: { scheduledFor: "asc" }, take: LIMITE_DA_EXPORTACAO },
+      feedbacks: {
+        orderBy: { createdAt: "asc" },
+        take: LIMITE_DA_EXPORTACAO,
+        include: { appointment: { select: { startsAt: true } }, guardian: { select: { name: true } } },
+      },
     },
   });
   if (!paciente) return err("nao_encontrado");
@@ -100,6 +121,15 @@ export async function exportarPaciente(
       fim: consulta.endsAt.toISOString(),
       status: consulta.status,
       respostaDoPaciente: consulta.patientResponse,
+    })),
+    avaliacoes: paciente.feedbacks.map((avaliacao) => ({
+      diaDaConsulta: diaLocal(avaliacao.appointment.startsAt),
+      quemRespondeu: quemRespondeu(avaliacao.respondentKey, avaliacao.guardian?.name),
+      nota: avaliacao.rating,
+      temas: avaliacao.topics,
+      comentario: avaliacao.comment,
+      pediuContato: avaliacao.wantsContact,
+      respondidaEm: avaliacao.createdAt.toISOString(),
     })),
     lembretes: paciente.reminders.map((lembrete) => ({
       tipo: lembrete.kind,
@@ -146,6 +176,16 @@ export async function anonimizarPaciente(
 
     const removidos = await retirarTodosOsNumeros(tx, id, numeros.todos, agora);
     await tx.patient.update({ where: { id }, data: { name: null, phone: null, active: false, anonymizedAt: agora } });
+    // Comentário é texto livre e pode citar nomes: some. Nota e temas ficam para a estatística.
+    // Antes de apagar os responsáveis, para a ligação com eles sair junto.
+    await tx.appointmentFeedback.updateMany({
+      where: { patientId: id, comment: { not: null } },
+      data: { comment: null, commentErasedAt: agora },
+    });
+    await tx.appointmentFeedback.updateMany({
+      where: { patientId: id },
+      data: { wantsContact: false, guardianId: null },
+    });
     // Anonimizar é um update: o cascata do banco não roda, então responsáveis e aparelhos saem aqui.
     await tx.patientGuardian.deleteMany({ where: { patientId: id } });
     const aparelhos = await tx.pushSubscription.deleteMany({ where: { patientId: id } });
@@ -185,7 +225,7 @@ export async function excluirPaciente(
     // Antes do delete: as sessões saem em cascata, e a de um responsável seria apagada em vez de
     // ir para outro paciente que ele acompanha.
     await retirarTodosOsNumeros(tx, id, numeros.todos, agora);
-    // Consultas, lembretes, responsáveis, sessões e aparelhos saem junto, por cascata no banco.
+    // Consultas, lembretes, avaliações, responsáveis, sessões e aparelhos saem junto, por cascata no banco.
     await tx.patient.delete({ where: { id } });
     await tx.auditLog.deleteMany({ where: { entityType: ENTIDADE, entityId: id } });
     await auditar(tx, { actor, id, action: "paciente.excluir" });

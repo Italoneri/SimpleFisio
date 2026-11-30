@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { criarConsulta, type Ator } from "@/features/agenda/consultas";
 import { listarAuditoria } from "@/features/auditoria/consulta";
+import { contarMais, darNota } from "@/features/avaliacoes/avaliacoes";
 import { createPatientSession, resolveSession } from "@/features/auth/sessao";
-import { somarMinutos } from "@/lib/datas";
+import { diaLocal, somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, resetDb } from "@/test/db";
 import { criarPaciente } from "./cadastro";
@@ -56,6 +57,21 @@ describe("LGPD", () => {
 
   const desafioOtp = (phone: string) =>
     db.otpChallenge.create({ data: { phone, codeHash: "hash", expiresAt: somarMinutos(AGORA, 10) } });
+
+  /** Maria, Ana e Beto avaliam a consulta de ontem: Maria e Ana com nota e comentário, Beto dispensa. */
+  async function avaliacoesDaFamilia(): Promise<string> {
+    const consultaId = await marcar(mariaId, ONTEM);
+    const ana = await db.patientGuardian.create({ data: { patientId: mariaId, name: "Ana Filha", phone: TELEFONE_DA_FILHA } });
+    const beto = await db.patientGuardian.create({ data: { patientId: mariaId, name: "Beto Neto", phone: "+5562900000088" } });
+    const sessao = (verifiedPhone: string) => ({ kind: "PATIENT" as const, sessionId: "s", patientId: mariaId, verifiedPhone });
+    const depois = somarMinutos(ONTEM, 120);
+    await darNota(sessao(TELEFONE), consultaId, 5, depois);
+    await contarMais(sessao(TELEFONE), consultaId, { temas: ["ATENDIMENTO"], comentario: "Ótimo", querContato: true }, depois);
+    await darNota(sessao(ana.phone), consultaId, 2, depois);
+    await contarMais(sessao(ana.phone), consultaId, { temas: ["RECEPCAO"], comentario: "Demorou", querContato: false }, depois);
+    await darNota(sessao(beto.phone), consultaId, null, depois);
+    return consultaId;
+  }
 
   const auditoriaDoPaciente = (id: string) =>
     db.auditLog.findMany({ where: { entityType: "Patient", entityId: id }, orderBy: { createdAt: "asc" } });
@@ -141,6 +157,36 @@ describe("LGPD", () => {
       await anonimizarPaciente(admin, mariaId, AGORA);
 
       expect(await anonimizarPaciente(admin, mariaId, AGORA)).toEqual({ ok: false, error: "nao_encontrado" });
+    });
+  });
+
+  describe("avaliações", () => {
+    it("anonimizarApagaComentarioEMantemNota", async () => {
+      await avaliacoesDaFamilia();
+      const antes = await db.appointmentFeedback.findMany({ orderBy: { createdAt: "asc" } });
+
+      await anonimizarPaciente(admin, mariaId, AGORA);
+
+      const depois = await db.appointmentFeedback.findMany({ orderBy: { createdAt: "asc" } });
+      expect(depois).toHaveLength(3);
+      depois.forEach((linha, i) => {
+        const original = antes[i];
+        expect(linha.rating).toBe(original?.rating);
+        expect(linha.topics).toEqual(original?.topics);
+        expect(linha.comment).toBeNull();
+        expect(linha.wantsContact).toBe(false);
+        expect(linha.guardianId).toBeNull();
+        expect(linha.commentErasedAt).toEqual(original?.comment === null ? null : AGORA);
+      });
+      expect(depois.filter((l) => l.commentErasedAt !== null)).toHaveLength(2);
+    });
+
+    it("excluirApagaAsAvaliacoes", async () => {
+      await avaliacoesDaFamilia();
+
+      await excluirPaciente(admin, mariaId, AGORA);
+
+      expect(await db.appointmentFeedback.count()).toBe(0);
     });
   });
 
@@ -272,6 +318,26 @@ describe("LGPD", () => {
       const exportado = await exportarPaciente(admin, mariaId, AGORA);
 
       expect(exportado.ok && exportado.value.responsaveis).toEqual([{ nome: "Ana Filha", telefone: TELEFONE_DA_FILHA }]);
+    });
+
+    it("exportaAsAvaliacoes", async () => {
+      await avaliacoesDaFamilia();
+
+      const exportado = await exportarPaciente(admin, mariaId, AGORA);
+
+      if (!exportado.ok) throw new Error("exportação deveria funcionar");
+      const dia = diaLocal(ONTEM);
+      expect(exportado.value.avaliacoes.map((a) => [a.quemRespondeu, a.nota, a.diaDaConsulta])).toEqual([
+        ["paciente", 5, dia],
+        ["Ana Filha", 2, dia],
+        ["Beto Neto", null, dia],
+      ]);
+      expect(exportado.value.avaliacoes[0]).toMatchObject({
+        temas: ["ATENDIMENTO"],
+        comentario: "Ótimo",
+        pediuContato: true,
+      });
+      expect(exportado.value.avaliacoes[2]).toMatchObject({ temas: [], comentario: null, pediuContato: false });
     });
 
     it("não traz nada de outro paciente", async () => {

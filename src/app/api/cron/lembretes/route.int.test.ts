@@ -30,7 +30,7 @@ describe("rota de cron dos lembretes", () => {
     const resposta = await GET(pedido(`Bearer ${env.CRON_SECRET}`));
 
     expect(resposta.status).toBe(200);
-    expect(await resposta.json()).toEqual({ enviados: 0, semDestino: 0, falhas: 0, ignorados: 0 });
+    expect(await resposta.json()).toEqual({ enviados: 0, semDestino: 0, falhas: 0, ignorados: 0, comentariosApagados: 0 });
   });
 
   it("aceita POST, para agendadores que não fazem GET", async () => {

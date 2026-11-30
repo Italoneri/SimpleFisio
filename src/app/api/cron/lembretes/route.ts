@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { apagarComentariosAntigos } from "@/features/avaliacoes/avaliacoes";
 import { executarJob } from "@/features/lembretes/job";
 import { env } from "@/lib/env";
 import { logger, mensagemDoErro } from "@/lib/logger";
@@ -17,12 +18,23 @@ function autorizado(request: Request): boolean {
   return timingSafeEqual(digest(recebido), digest(`Bearer ${env.CRON_SECRET}`));
 }
 
+/** A retenção nunca derruba os lembretes: se falhar, só registra e avisa na resposta. */
+async function reterComentarios(): Promise<number | null> {
+  try {
+    return await apagarComentariosAntigos();
+  } catch (erro) {
+    logger.error("avaliacao.reter", { erro: mensagemDoErro(erro) });
+    return null;
+  }
+}
+
 async function rodar(request: Request): Promise<Response> {
   if (!autorizado(request)) {
     return Response.json({ erro: "não autorizado" }, { status: 401, headers: SEM_CACHE });
   }
   try {
-    return Response.json(await executarJob(), { headers: SEM_CACHE });
+    const resumo = await executarJob();
+    return Response.json({ ...resumo, comentariosApagados: await reterComentarios() }, { headers: SEM_CACHE });
   } catch (erro) {
     logger.error("lembretes.cron", { erro: mensagemDoErro(erro) });
     return Response.json({ erro: "falha ao rodar o job" }, { status: 500, headers: SEM_CACHE });

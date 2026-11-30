@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Ator } from "@/features/agenda/consultas";
 import { clinicCodeStatus, verifyOtp } from "@/features/auth/otp";
+import { darNota } from "@/features/avaliacoes/avaliacoes";
 import { createPatientSession, resolveSession } from "@/features/auth/sessao";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
@@ -153,6 +154,25 @@ describe("responsáveis", () => {
 
       expect(await db.otpChallenge.count()).toBe(desafios);
       expect(await entrar(DA_FILHA, codigo.code)).toMatchObject({ status: "ok" });
+    });
+
+    it("removerResponsavelMantemAsAvaliacoes", async () => {
+      const { guardianId } = await adicionar(mae);
+      const endsAt = new Date(AGORA.getTime() - 60 * 60 * 1000);
+      const consulta = await db.appointment.create({
+        data: {
+          patientId: mae,
+          startsAt: new Date(endsAt.getTime() - 50 * 60 * 1000),
+          endsAt,
+          createdById: admin.userId,
+        },
+      });
+      await darNota({ kind: "PATIENT", sessionId: "s", patientId: mae, verifiedPhone: DA_FILHA }, consulta.id, 4, AGORA);
+
+      await removerResponsavel(admin, mae, guardianId, AGORA);
+
+      const [linha] = await db.appointmentFeedback.findMany({ where: { patientId: mae } });
+      expect(linha).toMatchObject({ guardianId: null, respondentKey: guardianId, rating: 4 });
     });
 
     it("vendo A, removido de A: a sessão passa para B e o código pendente continua", async () => {
