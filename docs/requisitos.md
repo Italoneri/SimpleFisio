@@ -9,7 +9,7 @@ Testes de unidade e integração ficam ao lado do arquivo testado (`*.test.ts`, 
 | ODS | Como o sistema contribui | Onde |
 | --- | --- | --- |
 | **ODS 3** — Saúde e bem-estar | Menos faltas e mais adesão ao tratamento: lembretes automáticos e uma tela que diz por extenso quando é a próxima consulta. | `src/features/lembretes/`, `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` |
-| | Ouvir quem é atendido: a clínica-escola lê as avaliações das consultas, procura quem pediu contato e melhora o cuidado. | `src/features/avaliacoes/`, `src/app/(equipe)/admin/avaliacoes/` |
+| | Ouvir quem é atendido (RF04): a clínica-escola ouve quem atende e melhora o cuidado: lê as avaliações das consultas e procura quem pediu contato. | `src/features/avaliacoes/`, `src/app/(equipe)/admin/avaliacoes/` |
 | **ODS 10** — Redução das desigualdades | Inclusão digital de idosos: letra grande, botões grandes com texto, uma ação por tela, entrada sem senha. | `src/app/(paciente)/`, `src/components/`, `src/app/globals.css` |
 
 ## Requisitos funcionais
@@ -57,9 +57,9 @@ O histórico não é prontuário: não há campo para anotação clínica.
 | O que | Código | Teste |
 | --- | --- | --- |
 | Quem responde: o paciente ou cada responsável do paciente, separadamente (uma avaliação por pessoa e por consulta); quem não se encaixa não avalia | `quemResponde` em `src/features/avaliacoes/regras.ts` | `regras.test.ts`, `avaliacoes.int.test.ts` |
-| Qual consulta pedir: a que terminou por último e não foi falta nem cancelada, até 7 dias depois; no máximo um pedido por semana para cada pessoa e paciente (a dispensa conta como resposta) | `consultaParaAvaliar` em `regras.ts`, `avaliacaoPendentePorPessoa` em `avaliacoes.ts` | `regras.test.ts`, `avaliacoes.int.test.ts` |
+| Qual consulta pedir: a que terminou por último e não foi falta nem cancelada, até 7 dias depois; no máximo um pedido por semana para cada pessoa e paciente (a dispensa conta como resposta) | `consultaParaAvaliar` em `regras.ts`, `avaliacaoPendente` em `avaliacoes.ts` | `regras.test.ts`, `avaliacoes.int.test.ts` |
 | Cartão "Como foi sua consulta?" no Início, abaixo da próxima consulta | `src/app/(paciente)/inicio/(com-carregamento)/page.tsx` | `e2e/avaliacao.spec.ts` |
-| Nota de 1 a 5 com o nome de cada nota ("Muito ruim" a "Muito boa"); um toque grava, também sem JavaScript, e "Agora não" dispensa | `src/app/(paciente)/inicio/avaliar/[id]/page.tsx`, `actions.ts`, `avaliacoes.ts` | `avaliacoes.int.test.ts`, `e2e/avaliacao.spec.ts` |
+| Nota de 1 a 5 com o nome de cada nota ("Muito ruim" a "Muito boa"); um toque grava, também sem JavaScript, e "Não quero avaliar" dispensa | `src/app/(paciente)/inicio/avaliar/[id]/page.tsx`, `actions.ts`, `avaliacoes.ts` | `avaliacoes.int.test.ts`, `e2e/avaliacao.spec.ts` |
 | "Quer contar mais?": temas, comentário de até 500 caracteres com o aviso de não escrever dados de saúde e a caixa "Quero que a clínica me ligue sobre isso"; só depois da nota e uma vez | `src/app/(paciente)/inicio/avaliar/[id]/mais/`, `avaliar/[id]/obrigado/`, `avaliacoes.ts` | `avaliacoes.int.test.ts`, `regras.test.ts`, `e2e/avaliacao.spec.ts` |
 | Recepção: resumo do período (média, distribuição, temas, taxa de resposta), "Pediram contato" com "Já liguei" e respostas sem nome; o nome só aparece para quem pediu contato | `src/features/avaliacoes/recepcao.ts`, `src/app/(equipe)/admin/avaliacoes/page.tsx` | `recepcao.int.test.ts`, `regras.test.ts`, `e2e/avaliacao.spec.ts` |
 | Planilha CSV sem nomes nem telefones, que abre no Excel, com proteção contra fórmula | `src/features/avaliacoes/csv.ts`, `exportarAvaliacoes` em `recepcao.ts`, `src/app/(equipe)/admin/avaliacoes/exportar/route.ts` | `csv.test.ts`, `recepcao.int.test.ts`, `e2e/avaliacao.spec.ts` |
