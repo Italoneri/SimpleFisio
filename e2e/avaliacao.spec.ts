@@ -104,7 +104,7 @@ test.describe("avaliação da consulta", () => {
     await esperarTelaAcessivel(page);
   });
 
-  test("notaFuncionaSemJavaScript", async ({ page, browser, baseURL }) => {
+  test("notaEDetalhesFuncionamSemJavaScript", async ({ page, browser, baseURL }) => {
     await entrarComoPaciente(page, ANTONIA);
     const contexto = await browser.newContext({
       baseURL,
@@ -116,6 +116,14 @@ test.describe("avaliação da consulta", () => {
       await semJs.goto(`/inicio/avaliar/${cenario.avaliacaoDaAntonia}`);
       await semJs.getByRole("button", { name: "4 estrelas: Boa" }).click();
       await expect(semJs.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+
+      await semJs.getByLabel("Horário e espera").check();
+      await semJs.getByLabel("Quer escrever alguma coisa?").fill("Esperei bastante.");
+      await semJs.getByLabel("Quero que a clínica me ligue sobre isso").check();
+      await semJs.getByRole("button", { name: "Enviar" }).click();
+
+      await expect(semJs.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+      await expect(semJs.getByText("A recepção vai ligar para você.")).toBeVisible();
     } finally {
       await contexto.close();
     }

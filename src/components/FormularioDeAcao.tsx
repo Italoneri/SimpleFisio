@@ -31,12 +31,15 @@ export function FormularioDeAcao({
   limparAoConcluir = false,
   children,
 }: FormularioDeAcaoProps) {
+  // A Server Action vai direto para o useActionState: embrulhada numa função do cliente, o
+  // formulário deixaria de funcionar sem JavaScript.
+  const [estado, enviar, enviando] = useActionState(acao, ESTADO_INICIAL);
   const [versao, setVersao] = useState(0);
-  const [estado, enviar, enviando] = useActionState<EstadoFormulario, FormData>(async (anterior, formData) => {
-    const resultado = await acao(anterior, formData);
-    if (limparAoConcluir && resultado.aviso) setVersao((atual) => atual + 1);
-    return resultado;
-  }, ESTADO_INICIAL);
+  const [estadoAnterior, setEstadoAnterior] = useState(estado);
+  if (estado !== estadoAnterior) {
+    setEstadoAnterior(estado);
+    if (limparAoConcluir && estado.aviso) setVersao((atual) => atual + 1);
+  }
   const classes = compacto ? classesBotaoPequeno(variante) : classesBotao(variante);
 
   return (
