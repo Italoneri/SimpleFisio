@@ -1,11 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requirePatient } from "@/features/auth/http";
+import { requirePatient, requireStaff } from "@/features/auth/http";
 import { FeedbackTopic } from "@/generated/prisma/client";
 import { texto, textos, type EstadoFormulario } from "@/lib/formulario";
 import { contarMais, darNota } from "./avaliacoes";
+import { registrarLigacaoDaAvaliacao } from "./recepcao";
 import { LIMITE_DO_COMENTARIO } from "./regras";
 
 const id = z.string().min(1).max(40);
@@ -52,4 +54,18 @@ export async function contarMaisAction(_anterior: EstadoFormulario, formData: Fo
     redirect("/inicio");
   }
   redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
+}
+
+const ATUALIZE = "Não foi possível fazer isso. Atualize a página.";
+
+/** "Já liguei": o pedido sai de "Pediram contato". */
+export async function jaLigueiAvaliacaoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+  const session = await requireStaff(["ADMIN"]);
+  const feedbackId = id.safeParse(texto(formData, "feedbackId"));
+  if (!feedbackId.success) return { erro: ATUALIZE };
+
+  const resultado = await registrarLigacaoDaAvaliacao(session, feedbackId.data);
+  if (!resultado.ok) return { erro: ATUALIZE };
+  revalidatePath("/admin/avaliacoes");
+  return {};
 }

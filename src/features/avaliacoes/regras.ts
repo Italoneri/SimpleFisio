@@ -1,5 +1,6 @@
-import type { AppointmentStatus, FeedbackTopic, PatientResponse } from "@/generated/prisma/client";
-import { somarMinutos } from "@/lib/datas";
+import { lerTexto } from "@/features/agenda/periodo";
+import type { AppointmentStatus, FeedbackRespondent, FeedbackTopic, PatientResponse } from "@/generated/prisma/client";
+import { deLocalParaUtc, diaLocal, somarDias, somarMinutos } from "@/lib/datas";
 
 export const JANELA_DA_AVALIACAO_DIAS = 7;
 export const LIMITE_DO_COMENTARIO = 500;
@@ -111,3 +112,74 @@ export function normalizarComentario(texto: string): string | null {
   const limpo = texto.replace(/\r\n/g, "\n").trim();
   return limpo === "" ? null : limpo;
 }
+
+const DIAS_DO_PERIODO = 30;
+const FORMATO_DE_DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+export type PeriodoDasAvaliacoes = {
+  /** Primeiro dia, AAAA-MM-DD, inclusive. */
+  desde: string;
+  /** Último dia, AAAA-MM-DD, inclusive. */
+  ate: string;
+  /** Meia-noite local do primeiro dia, em UTC. */
+  inicio: Date;
+  /** Meia-noite local do dia seguinte ao último, em UTC (exclusivo). */
+  fim: Date;
+};
+
+/** Dia vindo da URL, ou `undefined` se faltar ou for impossível, como 2026-13-45. */
+function diaValido(parametro: string | string[] | undefined): string | undefined {
+  const dia = lerTexto(parametro);
+  if (dia === undefined || !FORMATO_DE_DIA.test(dia)) return undefined;
+  return somarDias(dia, 0) === dia ? dia : undefined;
+}
+
+/** Padrão: os últimos 30 dias contando hoje. Dia inválido cai no padrão do campo; `desde` depois de `ate` troca os dois. */
+export function lerPeriodoDasAvaliacoes(
+  desde: string | string[] | undefined,
+  ate: string | string[] | undefined,
+  agora: Date,
+): PeriodoDasAvaliacoes {
+  const hoje = diaLocal(agora);
+  const um = diaValido(desde) ?? somarDias(hoje, 1 - DIAS_DO_PERIODO);
+  const outro = diaValido(ate) ?? hoje;
+  const [primeiro, ultimo] = um <= outro ? [um, outro] : [outro, um];
+  return {
+    desde: primeiro,
+    ate: ultimo,
+    inicio: deLocalParaUtc(primeiro, "00:00"),
+    fim: deLocalParaUtc(somarDias(ultimo, 1), "00:00"),
+  };
+}
+
+export type NotaDoResumo = { rating: Nota; respondent: FeedbackRespondent; topics: FeedbackTopic[] };
+
+export type Resumo = {
+  total: number;
+  media: number | null;
+  mediaPacientes: number | null;
+  mediaResponsaveis: number | null;
+  distribuicao: { nota: Nota; quantidade: number }[];
+  temas: { tema: FeedbackTopic; quantidade: number }[];
+};
+
+const mediaDe = (notas: readonly NotaDoResumo[]): number | null =>
+  notas.length === 0 ? null : notas.reduce((soma, n) => soma + n.rating, 0) / notas.length;
+
+/** Cada linha é uma pessoa: a mesma consulta com duas respostas conta duas notas. */
+export function resumirAvaliacoes(notas: readonly NotaDoResumo[]): Resumo {
+  const temas = TEMAS.map((tema) => ({ tema, quantidade: notas.filter((n) => n.topics.includes(tema)).length }))
+    .filter((t) => t.quantidade > 0)
+    .sort((a, b) => b.quantidade - a.quantidade);
+  return {
+    total: notas.length,
+    media: mediaDe(notas),
+    mediaPacientes: mediaDe(notas.filter((n) => n.respondent === "PACIENTE")),
+    mediaResponsaveis: mediaDe(notas.filter((n) => n.respondent === "RESPONSAVEL")),
+    distribuicao: NOTAS.map((nota) => ({ nota, quantidade: notas.filter((n) => n.rating === nota).length })),
+    temas,
+  };
+}
+
+/** 4.62 vira "4,6". */
+export const formatarMedia = (media: number): string => (Math.round(media * 10) / 10).toFixed(1).replace(".", ",");

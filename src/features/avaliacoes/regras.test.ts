@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import { somarMinutos } from "@/lib/datas";
 import {
   consultaParaAvaliar,
+  formatarMedia,
+  lerPeriodoDasAvaliacoes,
   limiteDosComentariosAntigos,
   normalizarComentario,
   quemResponde,
+  resumirAvaliacoes,
   rotuloDaNota,
   type ConsultaAvaliavel,
+  type NotaDoResumo,
   type Nota,
   type RespostaDaPessoa,
 } from "./regras";
@@ -120,5 +124,81 @@ describe("normalizarComentario", () => {
 describe("limiteDosComentariosAntigos", () => {
   it("volta 12 meses de calendário, em UTC", () => {
     expect(limiteDosComentariosAntigos(new Date("2026-11-29T12:00:00Z"))).toEqual(new Date("2025-11-29T12:00:00Z"));
+  });
+});
+
+describe("lerPeriodoDasAvaliacoes", () => {
+  const HOJE = new Date("2026-11-29T18:00:00Z"); // domingo, 15h em São Paulo
+
+  it.each([
+    ["sem parâmetros", undefined, undefined, "2026-10-31", "2026-11-29"],
+    ["desde impossível", "2026-13-45", undefined, "2026-10-31", "2026-11-29"],
+    ["desde com formato errado", "ontem", "2026-11-10", "2026-10-31", "2026-11-10"],
+    ["desde depois de ate", "2026-11-20", "2026-11-10", "2026-11-10", "2026-11-20"],
+    ["listas repetidas", ["a", "b"], ["c"], "2026-10-31", "2026-11-29"],
+  ])("lê %s", (_nome, desde, ate, esperadoDesde, esperadoAte) => {
+    const periodo = lerPeriodoDasAvaliacoes(desde, ate, HOJE);
+    expect([periodo.desde, periodo.ate]).toEqual([esperadoDesde, esperadoAte]);
+  });
+
+  it("termina à meia-noite local depois do último dia", () => {
+    const periodo = lerPeriodoDasAvaliacoes("2026-11-29", "2026-11-29", HOJE);
+    expect(periodo.inicio).toEqual(new Date("2026-11-29T03:00:00Z"));
+    expect(periodo.fim).toEqual(new Date("2026-11-30T03:00:00Z"));
+  });
+});
+
+describe("resumirAvaliacoes", () => {
+  const nota = (rating: NotaDoResumo["rating"], respondent: NotaDoResumo["respondent"], topics: NotaDoResumo["topics"] = []): NotaDoResumo => ({
+    rating,
+    respondent,
+    topics,
+  });
+
+  it("calculaMediasEDistribuicao", () => {
+    const resumo = resumirAvaliacoes([nota(5, "PACIENTE"), nota(4, "PACIENTE"), nota(3, "RESPONSAVEL")]);
+    expect(resumo.total).toBe(3);
+    expect(resumo.media).toBe(4);
+    expect(resumo.mediaPacientes).toBe(4.5);
+    expect(resumo.mediaResponsaveis).toBe(3);
+    expect(resumo.distribuicao).toEqual([
+      { nota: 5, quantidade: 1 },
+      { nota: 4, quantidade: 1 },
+      { nota: 3, quantidade: 1 },
+      { nota: 2, quantidade: 0 },
+      { nota: 1, quantidade: 0 },
+    ]);
+  });
+
+  it("devolveMediaNulaSemNotas", () => {
+    const resumo = resumirAvaliacoes([]);
+    expect(resumo.media).toBeNull();
+    expect(resumo.mediaPacientes).toBeNull();
+    expect(resumo.mediaResponsaveis).toBeNull();
+    expect(resumo.distribuicao.map((d) => d.quantidade)).toEqual([0, 0, 0, 0, 0]);
+    expect(resumo.temas).toEqual([]);
+  });
+
+  it("contaTemasDoMaisMarcadoAoMenosComEmpatePelaOrdemDosTemas", () => {
+    const resumo = resumirAvaliacoes([
+      nota(5, "PACIENTE", ["RECEPCAO", "HORARIO_E_ESPERA"]),
+      nota(4, "PACIENTE", ["RECEPCAO"]),
+      nota(3, "RESPONSAVEL", ["ATENDIMENTO"]),
+    ]);
+    expect(resumo.temas).toEqual([
+      { tema: "RECEPCAO", quantidade: 2 },
+      { tema: "HORARIO_E_ESPERA", quantidade: 1 },
+      { tema: "ATENDIMENTO", quantidade: 1 },
+    ]);
+  });
+});
+
+describe("formatarMedia", () => {
+  it.each([
+    [4.62, "4,6"],
+    [4.65, "4,7"],
+    [4, "4,0"],
+  ])("formata %s como %s", (media, texto) => {
+    expect(formatarMedia(media)).toBe(texto);
   });
 });

@@ -13,6 +13,7 @@ const MENU: readonly Item[] = [
   { href: "/admin/pacientes", rotulo: "Pacientes" },
   { href: "/admin/equipe", rotulo: "Equipe" },
   { href: "/admin/lembretes", rotulo: "Lembretes" },
+  { href: "/admin/avaliacoes", rotulo: "Avaliações" },
   { href: "/admin/auditoria", rotulo: "Auditoria" },
   { href: "/admin/configuracoes", rotulo: "Configurações" },
 ];

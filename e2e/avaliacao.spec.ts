@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  entrarComoEquipe,
   entrarComoPaciente,
   esperarBotoesGrandes,
   esperarSemRolagemLateral,
   esperarSemViolacoesDeAcessibilidade,
+  esperarTabelasSemRolagem,
   prepararBanco,
   type Cenario,
 } from "./apoio";
@@ -123,5 +125,39 @@ test.describe("avaliação da consulta", () => {
     await entrarComoPaciente(page, ANTONIA);
     await page.goto("/inicio/avaliar/id-que-nao-existe");
     await page.waitForURL("**/inicio");
+  });
+
+  test("recepcaoVePedidoDeContatoELiga", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await page.getByLabel("Horário e espera").check();
+    await page.getByLabel("Quer escrever alguma coisa?").fill("Demorou um pouco para chamar.");
+    await page.getByLabel("Quero que a clínica me ligue sobre isso").check();
+    await page.getByRole("button", { name: "Enviar" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+
+    await page.context().clearCookies();
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.getByRole("link", { name: "Avaliações", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Avaliações das consultas" })).toBeVisible();
+
+    const contato = page.getByRole("region", { name: /Pediram contato/ });
+    await expect(contato.getByText("Antônia Pereira")).toBeVisible();
+    await expect(contato.getByText("(62) 90000-0002")).toBeVisible();
+    await expect(contato.getByText("Demorou um pouco para chamar.")).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarSemRolagemLateral(page);
+    await esperarTabelasSemRolagem(page);
+
+    await contato.getByRole("button", { name: "Já liguei" }).click();
+    await expect(page.getByText("Ninguém está esperando ligação.")).toBeVisible();
+
+    const respostas = page.getByRole("region", { name: /Respostas/ });
+    await expect(respostas.getByText(/Ligou em/)).toBeVisible();
+    await expect(respostas).not.toContainText("Antônia");
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarSemRolagemLateral(page);
+    await esperarTabelasSemRolagem(page);
   });
 });
