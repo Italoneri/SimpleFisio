@@ -33,7 +33,7 @@ describe("montarCsv", () => {
 
   it("comecaComBomECabecalho", () => {
     const csv = montarCsv([linha]);
-    expect(csv.startsWith("﻿")).toBe(true);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv.slice(1).split("\r\n")[0]).toBe(CABECALHO_DO_CSV.map((c) => `"${c}"`).join(";"));
   });
 

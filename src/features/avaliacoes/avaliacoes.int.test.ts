@@ -1,10 +1,19 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { PatientSession } from "@/features/auth/sessao";
+import type { PatientSession, StaffSession } from "@/features/auth/sessao";
 import type { AppointmentStatus, PatientResponse } from "@/generated/prisma/client";
 import { somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
-import { apagarComentariosAntigos, avaliacaoParaDetalhar, avaliacaoPendente, contarMais, darNota, type Detalhes } from "./avaliacoes";
+import {
+  apagarComentariosAntigos,
+  avaliacaoParaDetalhar,
+  avaliacaoPendente,
+  consultaParaNota,
+  contarMais,
+  darNota,
+  respostaDaPessoa,
+  type Detalhes,
+} from "./avaliacoes";
 
 const AGORA = new Date("2026-12-03T18:00:00Z"); // quinta, 15h em São Paulo
 const MAIS_NADA: Detalhes = { temas: [], comentario: "", querContato: false };
@@ -124,6 +133,13 @@ describe("avaliação da consulta", () => {
     expect(await contarMais(ana, consultaId, detalhes, AGORA)).toEqual({ ok: false, error: "nao_pode_detalhar" });
   });
 
+  it("guardaCadaTemaUmaVez", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    const repetidos: Detalhes = { ...MAIS_NADA, temas: ["RECEPCAO", "ATENDIMENTO", "RECEPCAO"] };
+    expect(await contarMais(maria, consultaId, repetidos, AGORA)).toEqual({ ok: true, value: "gravados" });
+    expect((await linhas())[0]?.topics).toEqual(["RECEPCAO", "ATENDIMENTO"]);
+  });
+
   it("recusaComentarioLongo", async () => {
     await darNota(maria, consultaId, 5, AGORA);
     const longo = { ...MAIS_NADA, comentario: "a".repeat(501) };
@@ -153,6 +169,24 @@ describe("avaliação da consulta", () => {
     expect(linha?.detailsAt).toBeNull();
     expect(linha?.comment).toBeNull();
     expect(await avaliacaoParaDetalhar(maria, consultaId)).not.toBeNull();
+  });
+
+  it("recusaSessaoDaEquipeSemGravarNada", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    const equipe: StaffSession = { kind: "STAFF", sessionId: "s", userId: adminId, role: "ADMIN" };
+    const antes = await linhas();
+    const casos: [string, () => Promise<unknown>, unknown][] = [
+      ["darNota", () => darNota(equipe, consultaId, 5, AGORA), { ok: false, error: "nao_pode_avaliar" }],
+      ["contarMais", () => contarMais(equipe, consultaId, { ...MAIS_NADA, comentario: "oi" }, AGORA), { ok: false, error: "nao_pode_detalhar" }],
+      ["avaliacaoPendente", () => avaliacaoPendente(equipe, AGORA), null],
+      ["consultaParaNota", () => consultaParaNota(equipe, consultaId, AGORA), null],
+      ["avaliacaoParaDetalhar", () => avaliacaoParaDetalhar(equipe, consultaId), null],
+      ["respostaDaPessoa", () => respostaDaPessoa(equipe, consultaId), null],
+    ];
+    for (const [nome, chamar, esperado] of casos) {
+      expect(await chamar(), nome).toEqual(esperado);
+    }
+    expect(await linhas()).toEqual(antes);
   });
 
   it("apagaSoComentariosComMaisDe12Meses", async () => {

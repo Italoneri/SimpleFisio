@@ -62,6 +62,7 @@ export type PedidoDeContato = {
   nota: Nota | null;
   temas: FeedbackTopic[];
   comentario: string | null;
+  comentarioApagado: boolean;
 };
 
 /** Quem a recepção deve ligar: o responsável que respondeu, ou a paciente quando ele já foi removido. */
@@ -88,6 +89,7 @@ export async function pediramContato(): Promise<PedidoDeContato[]> {
       rating: true,
       topics: true,
       comment: true,
+      commentErasedAt: true,
       patient: { select: { name: true, phone: true } },
       guardian: { select: { name: true, phone: true } },
       appointment: { select: { startsAt: true } },
@@ -100,6 +102,7 @@ export async function pediramContato(): Promise<PedidoDeContato[]> {
     nota: ehNota(linha.rating) ? linha.rating : null,
     temas: linha.topics,
     comentario: linha.comment,
+    comentarioApagado: linha.commentErasedAt !== null,
   }));
 }
 

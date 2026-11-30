@@ -59,7 +59,7 @@ function PedidoDeContatoCartao({ pedido }: { pedido: PedidoDeContato }) {
       <p>{textoDaNota(pedido.nota)}</p>
       {temas ? <p>{temas}</p> : null}
       <p>
-        <Comentario texto={pedido.comentario} apagado={false} />
+        <Comentario texto={pedido.comentario} apagado={pedido.comentarioApagado} />
       </p>
       <FormularioDeAcao
         acao={jaLigueiAvaliacaoAction}
@@ -75,7 +75,19 @@ function PedidoDeContatoCartao({ pedido }: { pedido: PedidoDeContato }) {
 }
 
 function Resumo({ resumo }: { resumo: Awaited<ReturnType<typeof resumoDoPeriodo>> }) {
-  if (resumo.total === 0) return <p>Nenhuma nota neste período.</p>;
+  const taxaDeResposta = (
+    <p>
+      {resumo.avaliadas} de {resumo.consultas} consultas tiveram pelo menos uma avaliação.
+    </p>
+  );
+  if (resumo.total === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p>Nenhuma nota neste período.</p>
+        {taxaDeResposta}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xl font-bold">
@@ -92,9 +104,7 @@ function Resumo({ resumo }: { resumo: Awaited<ReturnType<typeof resumoDoPeriodo>
           </li>
         ))}
       </ul>
-      <p>
-        {resumo.avaliadas} de {resumo.consultas} consultas tiveram pelo menos uma avaliação.
-      </p>
+      {taxaDeResposta}
       {resumo.temas.length > 0 ? (
         <div>
           <h3 className="font-bold">Assuntos mais marcados</h3>
@@ -143,12 +153,17 @@ function LinhaDaResposta({ resposta }: { resposta: RespostaDaRecepcao }) {
 const linkDaPagina = (periodo: PeriodoDasAvaliacoes, numero: number): string =>
   `/admin/avaliacoes?${new URLSearchParams({ desde: periodo.desde, ate: periodo.ate, pagina: String(numero) }).toString()}`;
 
+function lerPagina(texto: string | undefined): number {
+  const numero = Math.trunc(Number(texto ?? "1"));
+  return Number.isSafeInteger(numero) && numero >= 1 ? numero : 1;
+}
+
 export default async function PaginaAvaliacoes({ searchParams }: PageProps<"/admin/avaliacoes">) {
   await requireStaff(["ADMIN"]);
   const parametros = await searchParams;
   const agora = new Date();
   const periodo = lerPeriodoDasAvaliacoes(parametros.desde, parametros.ate, agora);
-  const pagina = Math.max(Number(lerTexto(parametros.pagina) ?? "1") || 1, 1);
+  const pagina = lerPagina(lerTexto(parametros.pagina));
   const [pedidos, resumo, respostas] = await Promise.all([
     pediramContato(),
     resumoDoPeriodo(periodo, agora),

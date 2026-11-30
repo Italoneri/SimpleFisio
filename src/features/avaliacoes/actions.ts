@@ -13,7 +13,7 @@ import { LIMITE_DO_COMENTARIO } from "./regras";
 const id = z.string().min(1).max(40);
 const nota = z.coerce.number().pipe(z.literal([1, 2, 3, 4, 5]));
 const esquemaNota = z.object({ id, nota: z.union([z.literal("dispensar"), nota]) });
-const esquemaDetalhes = z.object({ id, temas: z.array(z.enum(FeedbackTopic)), comentario: z.string() });
+const esquemaDetalhes = z.object({ id, temas: z.array(z.enum(FeedbackTopic)).max(Object.keys(FeedbackTopic).length), comentario: z.string() });
 
 const ERRO_DO_COMENTARIO_LONGO = `O texto pode ter até ${LIMITE_DO_COMENTARIO} letras. Apague um pouco e envie de novo.`;
 
@@ -51,7 +51,8 @@ export async function contarMaisAction(_anterior: EstadoFormulario, formData: Fo
   });
   if (!resultado.ok) {
     if (resultado.error === "comentario_longo") return { erro: ERRO_DO_COMENTARIO_LONGO };
-    redirect("/inicio");
+    // Segundo envio (duas abas, voltar do navegador): a página "Obrigado" já sabe o que mostrar ou volta ao Início.
+    redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
   }
   redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
 }

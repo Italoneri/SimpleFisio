@@ -186,14 +186,15 @@ export async function contarMais(
   if (!pessoa) return err("nao_pode_detalhar");
   const alvo = { appointmentId, patientId: session.patientId, respondentKey: chaveDaPessoa(pessoa), ...SEM_DETALHES };
 
-  const vazio = detalhes.temas.length === 0 && comentario === null && !detalhes.querContato;
+  const temas = [...new Set(detalhes.temas)];
+  const vazio = temas.length === 0 && comentario === null && !detalhes.querContato;
   if (vazio) {
     const existe = await db.appointmentFeedback.count({ where: alvo });
     return existe > 0 ? ok("vazio") : err("nao_pode_detalhar");
   }
   const { count } = await db.appointmentFeedback.updateMany({
     where: alvo,
-    data: { topics: detalhes.temas, comment: comentario, wantsContact: detalhes.querContato, detailsAt: agora },
+    data: { topics: temas, comment: comentario, wantsContact: detalhes.querContato, detailsAt: agora },
   });
   return count === 0 ? err("nao_pode_detalhar") : ok("gravados");
 }

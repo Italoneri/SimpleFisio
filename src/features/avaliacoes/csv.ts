@@ -24,7 +24,7 @@ export type LinhaDoCsv = {
   status: AppointmentStatus;
 };
 
-const BOM = "﻿";
+const BOM = "\uFEFF";
 const SEPARADOR = ";";
 const FIM_DE_LINHA = "\r\n";
 const COMECA_COMO_FORMULA = /^[=+\-@\t\r]/;

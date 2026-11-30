@@ -165,6 +165,17 @@ describe("avaliações na recepção", () => {
       expect(pedidos[0]).toMatchObject({ nota: 2, temas: [], comentario: null });
     });
 
+    it("avisaQuandoOComentarioFoiApagado", async () => {
+      await resposta(await consulta(), { wantsContact: true, commentErasedAt: AGORA });
+      await resposta(await consulta(), { wantsContact: true, comment: "Texto" });
+
+      const pedidos = await pediramContato();
+      expect(pedidos.map((p) => [p.comentarioApagado, p.comentario])).toEqual([
+        [true, null],
+        [false, "Texto"],
+      ]);
+    });
+
     it("tiraQuemJaFoiLigadoOuNaoPediu", async () => {
       await resposta(await consulta(), { wantsContact: true, createdAt: new Date("2026-12-01T12:00:00Z") });
       await resposta(await consulta(), { wantsContact: false });
