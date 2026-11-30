@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { sair } from "@/features/auth/actions";
+import { AtualizarSozinho } from "./AtualizarSozinho";
 import { classesBotaoPequeno } from "./Botao";
 import { NavEquipe } from "./NavEquipe";
 
@@ -22,6 +23,7 @@ export function CascaEquipe({ nome, children }: CascaEquipeProps) {
         <NavEquipe />
       </header>
       <main className="flex flex-1 flex-col gap-6">{children}</main>
+      <AtualizarSozinho />
     </div>
   );
 }

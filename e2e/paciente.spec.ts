@@ -76,6 +76,27 @@ test.describe("início do paciente", () => {
     await expect(linha).toContainText("Vai comparecer");
   });
 
+  test("painel aberto mostra a confirmação sem apertar F5", async ({ page, browser }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto(`/admin/agenda?dia=${cenario.proximaDaAntonia?.slice(0, 10)}`);
+    const linha = page.getByRole("row").filter({ hasText: "Antônia Pereira" });
+    await expect(linha).not.toContainText("Vai comparecer");
+
+    const contexto = await browser.newContext();
+    try {
+      const celular = await contexto.newPage();
+      await entrarComoPaciente(celular, ANTONIA);
+      await celular.getByRole("button", { name: "Vou comparecer" }).click();
+      await expect(celular.getByRole("status")).toContainText("Você avisou que vai comparecer");
+    } finally {
+      await contexto.close();
+    }
+
+    // Voltar para a aba atualiza na hora; parada na tela, ela se atualiza a cada 30 segundos.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(linha).toContainText("Vai comparecer");
+  });
+
   test("“Não vou poder ir” pede confirmação, não cancela e manda ligar para remarcar", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
     await page.getByRole("link", { name: "Não vou poder ir" }).click();
