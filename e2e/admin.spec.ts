@@ -624,7 +624,10 @@ test.describe("painel do admin", () => {
   test("troca o dia pela lista da semana, com (hoje) no dia atual", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/agenda");
-    const seletor = page.getByRole("navigation", { name: "Período da agenda" }).locator("details");
+    const seletor = page
+      .getByRole("navigation", { name: "Período da agenda" })
+      .locator("details")
+      .filter({ hasText: "Trocar o dia" });
     await expect(seletor.locator("summary")).toContainText("(hoje)");
 
     await seletor.locator("summary").click();
