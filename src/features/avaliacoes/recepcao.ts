@@ -4,6 +4,7 @@ import type { FeedbackRespondent, FeedbackTopic, Prisma } from "@/generated/pris
 import { primeiroNome } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
+import { montarCsv, type LinhaDoCsv } from "./csv";
 import {
   ehNota,
   resumirAvaliacoes,
@@ -16,6 +17,7 @@ import {
 const LIMITE_DAS_NOTAS_DO_RESUMO = 10_000;
 const LIMITE_DOS_PEDIDOS_DE_CONTATO = 100;
 export const RESPOSTAS_POR_PAGINA = 20;
+export const LIMITE_DO_CSV = 5000;
 
 const SEM_FALTAS_NEM_CANCELAMENTOS = { notIn: ["FALTOU", "CANCELADA"] } satisfies Prisma.EnumAppointmentStatusFilter;
 
@@ -187,5 +189,49 @@ export async function registrarLigacaoDaAvaliacao(
       });
     }
     return ok(undefined);
+  });
+}
+
+/** Planilha anônima para a coordenação: sem nome, telefone nem id. A auditoria guarda só o período e a contagem. */
+export async function exportarAvaliacoes(actor: Ator, periodo: PeriodoDasAvaliacoes): Promise<Result<string, "proibido">> {
+  if (actor.role !== "ADMIN") return err("proibido");
+
+  return db.$transaction(async (tx) => {
+    const respostas = await tx.appointmentFeedback.findMany({
+      where: { rating: { not: null }, appointment: noPeriodo(periodo) },
+      orderBy: [{ appointment: { startsAt: "asc" } }, { id: "asc" }],
+      take: LIMITE_DO_CSV,
+      select: {
+        respondent: true,
+        rating: true,
+        topics: true,
+        comment: true,
+        wantsContact: true,
+        appointment: { select: { startsAt: true, status: true } },
+      },
+    });
+    const linhas = respostas.flatMap(({ rating, appointment, ...resposta }): LinhaDoCsv[] =>
+      ehNota(rating)
+        ? [
+            {
+              startsAt: appointment.startsAt,
+              respondent: resposta.respondent,
+              nota: rating,
+              temas: resposta.topics,
+              comentario: resposta.comment,
+              pediuContato: resposta.wantsContact,
+              status: appointment.status,
+            },
+          ]
+        : [],
+    );
+    await registrarAuditoria(tx, {
+      actorUserId: actor.userId,
+      action: "avaliacao.exportar",
+      entityType: "AppointmentFeedback",
+      entityId: `${periodo.desde}..${periodo.ate}`,
+      details: { desde: periodo.desde, ate: periodo.ate, linhas: linhas.length },
+    });
+    return ok(montarCsv(linhas));
   });
 }

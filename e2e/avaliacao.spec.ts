@@ -160,4 +160,28 @@ test.describe("avaliação da consulta", () => {
     await esperarSemRolagemLateral(page);
     await esperarTabelasSemRolagem(page);
   });
+
+  test("baixaPlanilhaSemTelefone", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await page.getByLabel("Quero que a clínica me ligue sobre isso").check();
+    await page.getByRole("button", { name: "Enviar" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+
+    await page.context().clearCookies();
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.getByRole("link", { name: "Avaliações", exact: true }).click();
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Baixar planilha (CSV)" }).click();
+    const arquivo = await (await download).createReadStream();
+    const pedacos: Buffer[] = [];
+    for await (const pedaco of arquivo) pedacos.push(Buffer.from(pedaco));
+    const csv = Buffer.concat(pedacos).toString("utf8");
+
+    expect(csv.startsWith("\uFEFF\"data_da_consulta\";\"hora\"")).toBe(true);
+    expect(csv).not.toContain("90000");
+    expect(csv).not.toContain("Antônia");
+  });
 });

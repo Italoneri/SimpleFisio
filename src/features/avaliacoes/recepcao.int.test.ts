@@ -5,7 +5,7 @@ import { deLocalParaUtc, diaLocal, somarMinutos } from "@/lib/datas";
 import { db } from "@/lib/db";
 import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
 import { lerPeriodoDasAvaliacoes } from "./regras";
-import { pediramContato, registrarLigacaoDaAvaliacao, respostasDoPeriodo, resumoDoPeriodo } from "./recepcao";
+import { exportarAvaliacoes, pediramContato, registrarLigacaoDaAvaliacao, respostasDoPeriodo, resumoDoPeriodo } from "./recepcao";
 
 const AGORA = new Date("2026-12-03T18:00:00Z"); // quinta, 15h em São Paulo
 const PERIODO = lerPeriodoDasAvaliacoes(undefined, undefined, AGORA);
@@ -250,6 +250,32 @@ describe("avaliações na recepção", () => {
       expect(auditorias).toHaveLength(1);
       expect(auditorias[0]).toMatchObject({ entityType: "AppointmentFeedback", entityId: id, actorUserId: admin.userId });
       expect(JSON.stringify(auditorias[0]?.details)).not.toMatch(/9000|Ligue/);
+    });
+  });
+
+  describe("exportarAvaliacoes", () => {
+    it("exportarSemNomesNemTelefones", async () => {
+      await resposta(await consulta(), { rating: 5, comment: "Gostei", topics: ["RECEPCAO"] });
+      await resposta(await consulta({ status: "FALTOU" }), { rating: 2, respondent: "RESPONSAVEL", wantsContact: true });
+      await resposta(await consulta(), { rating: null });
+
+      const resultado = await exportarAvaliacoes(admin, PERIODO);
+
+      if (!resultado.ok) throw new Error("exportação recusada");
+      const csv = resultado.value;
+      for (const proibido of ["Antônia", "Ana", "Pereira", "9000000", antoniaId, anaId]) expect(csv).not.toContain(proibido);
+      const linhas = csv.split("\r\n");
+      expect(linhas).toHaveLength(3);
+      expect(csv).toContain('"Faltou"');
+      const auditorias = await db.auditLog.findMany({ where: { action: "avaliacao.exportar" } });
+      expect(auditorias).toHaveLength(1);
+      expect(auditorias[0]?.details).toEqual({ desde: PERIODO.desde, ate: PERIODO.ate, linhas: 2 });
+    });
+
+    it("exportarRecusaQuemNaoEAdmin", async () => {
+      const falso = { userId: admin.userId, role: "FISIOTERAPEUTA" } as unknown as Ator;
+      expect(await exportarAvaliacoes(falso, PERIODO)).toEqual({ ok: false, error: "proibido" });
+      expect(await db.auditLog.count({ where: { action: "avaliacao.exportar" } })).toBe(0);
     });
   });
 });

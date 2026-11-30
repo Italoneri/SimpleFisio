@@ -177,6 +177,19 @@ export default async function PaginaAvaliacoes({ searchParams }: PageProps<"/adm
         </button>
       </form>
 
+      <div className="flex flex-col gap-2">
+        <a
+          href={`/admin/avaliacoes/exportar?${new URLSearchParams({ desde: periodo.desde, ate: periodo.ate }).toString()}`}
+          download
+          className={`${classesBotaoPequeno("secundario")} self-start`}
+        >
+          Baixar planilha (CSV)
+        </a>
+        <p className="text-texto-suave">
+          A planilha não tem nomes nem telefones. O comentário pode ter algo que identifique a pessoa: compartilhe só com quem precisa.
+        </p>
+      </div>
+
       <section aria-labelledby="contato" className="flex flex-col gap-3">
         <h2 id="contato" className="text-lg font-bold">
           Pediram contato ({pedidos.length})
