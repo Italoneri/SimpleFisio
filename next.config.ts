@@ -8,8 +8,9 @@ const nextConfig: NextConfig = {
   // caixa cinza por cima do nome da clínica na demonstração pelo túnel.
   devIndicators: false,
   // Demonstração pelo túnel HTTPS (README): em desenvolvimento o Next só aceita pedidos de
-  // "localhost", então o endereço do Cloudflare Tunnel precisa estar liberado.
-  allowedDevOrigins: ["*.trycloudflare.com"],
+  // "localhost", então o endereço do Cloudflare Tunnel precisa estar liberado. O 192.168.*.* é o
+  // celular na mesma rede Wi-Fi, abrindo o notebook pelo IP.
+  allowedDevOrigins: ["*.trycloudflare.com", "192.168.*.*"],
   // Os testes de ponta a ponta sobem um segundo servidor; cada um precisa da sua pasta de build.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // O service worker não passa pelo proxy; sem cache, uma versão nova chega logo a todos os celulares.
