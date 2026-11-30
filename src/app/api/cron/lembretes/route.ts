@@ -28,17 +28,24 @@ async function reterComentarios(): Promise<number | null> {
   }
 }
 
+/** Falha do job vira `null`: a retenção dos comentários roda de qualquer jeito. */
+async function rodarLembretes(): Promise<Awaited<ReturnType<typeof executarJob>> | null> {
+  try {
+    return await executarJob();
+  } catch (erro) {
+    logger.error("lembretes.cron", { erro: mensagemDoErro(erro) });
+    return null;
+  }
+}
+
 async function rodar(request: Request): Promise<Response> {
   if (!autorizado(request)) {
     return Response.json({ erro: "não autorizado" }, { status: 401, headers: SEM_CACHE });
   }
-  try {
-    const resumo = await executarJob();
-    return Response.json({ ...resumo, comentariosApagados: await reterComentarios() }, { headers: SEM_CACHE });
-  } catch (erro) {
-    logger.error("lembretes.cron", { erro: mensagemDoErro(erro) });
-    return Response.json({ erro: "falha ao rodar o job" }, { status: 500, headers: SEM_CACHE });
-  }
+  const resumo = await rodarLembretes();
+  const comentariosApagados = await reterComentarios();
+  if (!resumo) return Response.json({ erro: "falha ao rodar o job" }, { status: 500, headers: SEM_CACHE });
+  return Response.json({ ...resumo, comentariosApagados }, { headers: SEM_CACHE });
 }
 
 export const GET = rodar;
