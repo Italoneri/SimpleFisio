@@ -6,12 +6,14 @@ import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { responderPresencaAction } from "@/features/agenda/actions";
 import { proximaConsulta } from "@/features/agenda/consultas";
 import { requirePatient } from "@/features/auth/http";
+import { avaliacaoPendente } from "@/features/avaliacoes/avaliacoes";
 import { pacientesDoTelefone } from "@/features/auth/otp";
 import { obterClinica } from "@/features/configuracoes/clinica";
 import { buscarPaciente } from "@/features/pacientes/cadastro";
 import { recadosDeSuspensao } from "@/features/suspensao/avisos";
 import { textoDoRecado } from "@/features/suspensao/regras";
-import { formatDataPorExtenso, primeiroNome } from "@/lib/datas";
+import { formatDataPorExtenso, formatDiaPorExtenso, primeiroNome } from "@/lib/datas";
+import { tituloDaAvaliacao } from "../avaliar/contexto";
 import { MarcarComoCiente } from "./MarcarComoCiente";
 import { ReenviarInscricao } from "./ReenviarInscricao";
 
@@ -19,6 +21,7 @@ export const metadata: Metadata = { title: "Início" };
 
 type Proxima = NonNullable<Awaited<ReturnType<typeof proximaConsulta>>>;
 type Recado = Awaited<ReturnType<typeof recadosDeSuspensao>>[number];
+type Avaliacao = NonNullable<Awaited<ReturnType<typeof avaliacaoPendente>>>;
 
 /**
  * Consultas canceladas porque a clínica não terá atendimento. Sem isto, quem não ativou os
@@ -66,6 +69,23 @@ function CartaoDaConsulta({ consulta, comoChegar }: { consulta: Proxima; comoChe
   );
 }
 
+const RECADO_DA_DISPENSA = "Tudo bem. Não vamos perguntar sobre esta consulta.";
+
+/** Convite para avaliar a consulta que acabou. Borda diferente da próxima consulta e do recado de suspensão. */
+function CartaoDaAvaliacao({ avaliacao, nomeViaResponsavel }: { avaliacao: Avaliacao; nomeViaResponsavel: string | null }) {
+  return (
+    <section aria-labelledby="avaliacao" className="flex flex-col gap-3 rounded-2xl border-4 border-borda bg-superficie p-4">
+      <h2 id="avaliacao" className="text-lg font-bold">
+        {tituloDaAvaliacao(nomeViaResponsavel)}
+      </h2>
+      <p className="text-2xl leading-snug font-bold wrap-break-word">{formatDiaPorExtenso(avaliacao.startsAt)}</p>
+      <BotaoLink href={`/inicio/avaliar/${avaliacao.appointmentId}`} variante="secundario">
+        Avaliar a consulta
+      </BotaoLink>
+    </section>
+  );
+}
+
 function BotaoVou({ consulta, variante }: { consulta: Proxima; variante: "primario" | "secundario" }) {
   return (
     <FormularioDeAcao
@@ -102,14 +122,16 @@ async function RespostaDoPaciente({ consulta }: { consulta: Proxima }) {
   );
 }
 
-export default async function PaginaInicio() {
+export default async function PaginaInicio({ searchParams }: PageProps<"/inicio">) {
   const session = await requirePatient();
-  const [paciente, consulta, pessoasNoCelular, clinica, recados] = await Promise.all([
+  const [paciente, consulta, pessoasNoCelular, clinica, recados, avaliacao, { avaliacao: avisoDaAvaliacao }] = await Promise.all([
     buscarPaciente(session.patientId),
     proximaConsulta(session.patientId),
     pacientesDoTelefone(session.verifiedPhone),
     obterClinica(),
     recadosDeSuspensao(session.patientId),
+    avaliacaoPendente(session),
+    searchParams,
   ]);
 
   const nome = primeiroNome(paciente?.name ?? "");
@@ -146,6 +168,19 @@ export default async function PaginaInicio() {
           <BotaoLigar />
         </>
       )}
+
+      {avisoDaAvaliacao === "dispensada" ? (
+        <p
+          role="status"
+          className="rounded-lg border-2 border-primaria-forte bg-primaria-clara px-4 py-3 text-lg font-semibold text-primaria-forte"
+        >
+          {RECADO_DA_DISPENSA}
+        </p>
+      ) : null}
+
+      {avaliacao ? (
+        <CartaoDaAvaliacao avaliacao={avaliacao} nomeViaResponsavel={viaResponsavel ? nome : null} />
+      ) : null}
 
       <div className="mt-4 flex flex-col gap-3 border-t-2 border-borda pt-5">
         <BotaoLink href="/notificacoes" variante="secundario">

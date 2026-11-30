@@ -45,11 +45,16 @@ async function main(): Promise<void> {
     ? await criarConsultas({ adminId: admin.id, antoniaId: antonia.id, mariaId: maria.id })
     : null;
 
+  const avaliacaoDaAntonia = process.argv.includes("--avaliacao")
+    ? await criarAvaliavel(admin.id, antonia.id)
+    : null;
+
   const suspensaoId = process.argv.includes("--suspensao") ? await criarSuspensao(admin.id) : null;
 
   console.log(
     JSON.stringify({
       proximaDaAntonia,
+      avaliacaoDaAntonia,
       suspensaoId,
       adminId: admin.id,
       mariaId: maria.id,
@@ -78,14 +83,33 @@ async function criarConsultas(ids: Ids): Promise<string> {
     data: [
       { ...base, patientId: ids.antoniaId, ...proxima },
       { ...base, patientId: ids.antoniaId, ...em(9, "14:00") },
-      { ...base, patientId: ids.antoniaId, ...em(-7, "14:00"), status: "REALIZADA" },
+      { ...base, patientId: ids.antoniaId, ...em(-8, "14:00"), status: "REALIZADA" },
       { ...base, patientId: ids.antoniaId, ...em(-14, "14:00"), status: "FALTOU" },
       { ...base, patientId: ids.antoniaId, ...em(-21, "14:00"), status: "CANCELADA" },
       { ...base, patientId: ids.mariaId, ...em(3, "09:30") },
-      { ...base, patientId: ids.mariaId, ...em(-7, "09:30"), status: "REALIZADA" },
+      { ...base, patientId: ids.mariaId, ...em(-8, "09:30"), status: "REALIZADA" },
     ],
   });
   return proxima.startsAt.toISOString();
+}
+
+/** Consulta REALIZADA da Antônia ontem às 14h, e a responsável Ana Pereira, para a avaliação. Devolve o id da consulta. */
+async function criarAvaliavel(adminId: string, antoniaId: string): Promise<string> {
+  const { db } = await import("../src/lib/db");
+  const { deLocalParaUtc, diaLocal, somarDias, somarMinutos } = await import("../src/lib/datas");
+
+  await db.patientGuardian.create({ data: { patientId: antoniaId, name: "Ana Pereira", phone: "+5562900000031" } });
+  const startsAt = deLocalParaUtc(somarDias(diaLocal(new Date()), -1), "14:00");
+  const consulta = await db.appointment.create({
+    data: {
+      patientId: antoniaId,
+      startsAt,
+      endsAt: somarMinutos(startsAt, 50),
+      status: "REALIZADA",
+      createdById: adminId,
+    },
+  });
+  return consulta.id;
 }
 
 type AvisoFixo = {

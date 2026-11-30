@@ -1,0 +1,55 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requirePatient } from "@/features/auth/http";
+import { FeedbackTopic } from "@/generated/prisma/client";
+import { texto, textos, type EstadoFormulario } from "@/lib/formulario";
+import { contarMais, darNota } from "./avaliacoes";
+import { LIMITE_DO_COMENTARIO } from "./regras";
+
+const id = z.string().min(1).max(40);
+const nota = z.coerce.number().pipe(z.literal([1, 2, 3, 4, 5]));
+const esquemaNota = z.object({ id, nota: z.union([z.literal("dispensar"), nota]) });
+const esquemaDetalhes = z.object({ id, temas: z.array(z.enum(FeedbackTopic)), comentario: z.string() });
+
+const ERRO_DO_COMENTARIO_LONGO = `O texto pode ter até ${LIMITE_DO_COMENTARIO} letras. Apague um pouco e envie de novo.`;
+
+/** Nota de 1 a 5, ou "Não quero avaliar". Funciona sem JavaScript: é um envio de formulário comum. */
+export async function darNotaAction(formData: FormData): Promise<void> {
+  const session = await requirePatient();
+  const dados = esquemaNota.safeParse({ id: texto(formData, "id"), nota: texto(formData, "nota") });
+  if (!dados.success) redirect("/inicio");
+
+  const { id: appointmentId, nota: escolhida } = dados.data;
+  if (escolhida === "dispensar") {
+    const dispensada = await darNota(session, appointmentId, null);
+    redirect(dispensada.ok ? "/inicio?avaliacao=dispensada" : "/inicio");
+  }
+
+  const resultado = await darNota(session, appointmentId, escolhida);
+  redirect(resultado.ok ? `/inicio/avaliar/${appointmentId}/mais` : "/inicio");
+}
+
+/** Temas, comentário e pedido de contato. Tudo é opcional: enviar vazio leva a "Obrigado". */
+export async function contarMaisAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+  const session = await requirePatient();
+  const dados = esquemaDetalhes.safeParse({
+    id: texto(formData, "id"),
+    temas: textos(formData, "temas"),
+    comentario: texto(formData, "comentario"),
+  });
+  if (!dados.success) redirect("/inicio");
+
+  const { id: appointmentId, temas, comentario } = dados.data;
+  const resultado = await contarMais(session, appointmentId, {
+    temas,
+    comentario,
+    querContato: formData.get("querContato") === "sim",
+  });
+  if (!resultado.ok) {
+    if (resultado.error === "comentario_longo") return { erro: ERRO_DO_COMENTARIO_LONGO };
+    redirect("/inicio");
+  }
+  redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
+}

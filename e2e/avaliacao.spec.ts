@@ -1,0 +1,127 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  entrarComoPaciente,
+  esperarBotoesGrandes,
+  esperarSemRolagemLateral,
+  esperarSemViolacoesDeAcessibilidade,
+  prepararBanco,
+  type Cenario,
+} from "./apoio";
+
+let cenario: Cenario;
+
+test.beforeEach(async () => {
+  cenario = await prepararBanco({ comConsultas: true, comAvaliacao: true });
+});
+
+const ANTONIA = "62 90000-0002";
+const ANA = "62 90000-0031";
+const TITULO_DO_CARTAO = "Como foi sua consulta?";
+
+async function esperarTelaAcessivel(page: Page): Promise<void> {
+  await esperarSemViolacoesDeAcessibilidade(page);
+  await esperarBotoesGrandes(page);
+  await esperarSemRolagemLateral(page);
+}
+
+test.describe("avaliação da consulta", () => {
+  test("pacienteAvaliaEContaMais", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+
+    const proxima = page.getByRole("region", { name: "Sua próxima consulta" });
+    const cartao = page.getByRole("region", { name: TITULO_DO_CARTAO });
+    await expect(cartao).toBeVisible();
+    const regioes = await page.locator("main section[aria-labelledby]").evaluateAll((secoes) =>
+      secoes.map((s) => s.getAttribute("aria-labelledby")),
+    );
+    expect(regioes.indexOf("proxima")).toBeGreaterThanOrEqual(0);
+    expect(regioes.indexOf("avaliacao")).toBeGreaterThan(regioes.indexOf("proxima"));
+    await expect(proxima).toBeVisible();
+    await esperarTelaAcessivel(page);
+
+    await cartao.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await expect(page.getByRole("heading", { name: TITULO_DO_CARTAO })).toBeVisible();
+    await expect(page.locator("main form").getByRole("button")).toHaveText([
+      /5 estrelas: Muito boa/,
+      /4 estrelas: Boa/,
+      /3 estrelas: Mais ou menos/,
+      /2 estrelas: Ruim/,
+      /1 estrela: Muito ruim/,
+      /Não quero avaliar/,
+    ]);
+    await esperarTelaAcessivel(page);
+
+    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await expect(page.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+    await esperarTelaAcessivel(page);
+
+    await page.getByLabel("Horário e espera").check();
+    await page.getByLabel("Quer escrever alguma coisa?").fill("Demorou um pouco para chamar.");
+    await page.getByLabel("Quero que a clínica me ligue sobre isso").check();
+    await page.getByRole("button", { name: "Enviar" }).click();
+
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+    await expect(page.getByText("A recepção vai ligar para você.")).toBeVisible();
+    await esperarTelaAcessivel(page);
+
+    await page.getByRole("link", { name: "Voltar para o início" }).click();
+    await page.waitForURL("**/inicio");
+    await expect(page.getByRole("region", { name: TITULO_DO_CARTAO })).toHaveCount(0);
+  });
+
+  test("responsavelAvaliaSeparado", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await page.getByRole("link", { name: "Não, obrigado" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+
+    await page.context().clearCookies();
+    await entrarComoPaciente(page, ANA);
+
+    await expect(page.getByRole("region", { name: "Como foi a consulta de Antônia?" })).toBeVisible();
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "3 estrelas: Mais ou menos" }).click();
+    await expect(page.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+    await expect(page.getByText("Não escreva informações sobre a saúde de Antônia.")).toBeVisible();
+    await esperarTelaAcessivel(page);
+
+    await page.getByRole("link", { name: "Não, obrigado" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+    await expect(page.getByText("A recepção vai ligar")).toHaveCount(0);
+  });
+
+  test("naoQueroAvaliarTiraOCartao", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "Não quero avaliar" }).click();
+
+    await page.waitForURL("**/inicio?avaliacao=dispensada");
+    await expect(page.getByRole("status").filter({ hasText: "Tudo bem. Não vamos perguntar sobre esta consulta." })).toBeVisible();
+    await expect(page.getByRole("region", { name: TITULO_DO_CARTAO })).toHaveCount(0);
+    await esperarTelaAcessivel(page);
+  });
+
+  test("notaFuncionaSemJavaScript", async ({ page, browser, baseURL }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    const contexto = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+      storageState: await page.context().storageState(),
+    });
+    try {
+      const semJs = await contexto.newPage();
+      await semJs.goto(`/inicio/avaliar/${cenario.avaliacaoDaAntonia}`);
+      await semJs.getByRole("button", { name: "4 estrelas: Boa" }).click();
+      await expect(semJs.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+    } finally {
+      await contexto.close();
+    }
+  });
+
+  test("rotaDeOutraConsultaVoltaAoInicio", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.goto("/inicio/avaliar/id-que-nao-existe");
+    await page.waitForURL("**/inicio");
+  });
+});

@@ -19,7 +19,7 @@ export function ehNota(n: number | null): n is Nota {
 export const NOME_DA_NOTA: Record<Nota, string> = {
   5: "Muito boa",
   4: "Boa",
-  3: "Regular",
+  3: "Mais ou menos",
   2: "Ruim",
   1: "Muito ruim",
 };

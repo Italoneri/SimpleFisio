@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { guardarNoServidor, inscricaoAtual } from "../notificacoes/inscricaoNoServidor";
+import { guardarNoServidor, inscricaoAtual } from "../../notificacoes/inscricaoNoServidor";
 
 /**
  * Reenvia, em silêncio e sem tocar em nada, a inscrição que o navegador já tem. A operação é
