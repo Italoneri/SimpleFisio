@@ -122,6 +122,23 @@ test.describe("painel do admin", () => {
     });
   }
 
+  test("Voltar para pacientes fica no topo do cadastro", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/pacientes/novo");
+    const voltar = page.getByRole("link", { name: "Voltar para pacientes" });
+    await expect(voltar).toBeInViewport();
+    const [topoDoVoltar, topoDoFormulario] = await Promise.all([
+      voltar.evaluate((e) => e.getBoundingClientRect().top),
+      page.locator("main form").evaluate((e) => e.getBoundingClientRect().top),
+    ]);
+    expect(topoDoVoltar).toBeLessThan(topoDoFormulario);
+    const alturaDoVoltar = await voltar.evaluate((e) => e.getBoundingClientRect().height);
+    expect(alturaDoVoltar).toBeGreaterThanOrEqual(56);
+
+    await voltar.click();
+    await page.waitForURL("**/admin/pacientes");
+  });
+
   test("Novo responsável some na terceira linha", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/pacientes/novo");
