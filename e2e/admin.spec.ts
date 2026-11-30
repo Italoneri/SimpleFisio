@@ -560,6 +560,25 @@ test.describe("painel do admin", () => {
     await expect(linhaDe(page, "Carla Dias")).toContainText("Ativa");
   });
 
+  test("mostra e esconde a senha digitada", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.getByRole("link", { name: "Equipe" }).click();
+    const senha = page.getByLabel("Senha inicial");
+    const mostrar = page.getByRole("button", { name: "Mostrar senha" });
+    await senha.fill("senha-inicial-123");
+    await expect(senha).toHaveAttribute("type", "password");
+    await expect(mostrar).toHaveAttribute("aria-pressed", "false");
+
+    await mostrar.click();
+    await expect(senha).toHaveAttribute("type", "text");
+    await expect(senha).toHaveValue("senha-inicial-123");
+    await expect(mostrar).toHaveAttribute("aria-pressed", "true");
+
+    await mostrar.click();
+    await expect(senha).toHaveAttribute("type", "password");
+    await esperarSemViolacoesDeAcessibilidade(page);
+  });
+
   test("troca o dia pela lista da semana, com (hoje) no dia atual", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/agenda");

@@ -1,16 +1,31 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 export const CLASSES_CAMPO =
   "min-h-14 w-full rounded-xl border-2 border-borda bg-superficie px-4 py-3 text-xl text-texto";
 
-type CampoProps = ComponentProps<"input"> & { rotulo: string; ajuda?: string; name: string };
+type CampoProps = ComponentProps<"input"> & {
+  rotulo: string;
+  ajuda?: string;
+  name: string;
+  /** Botão que fica dentro do campo, no canto direito (ex.: mostrar a senha). */
+  acessorio?: ReactNode;
+};
 
 /**
  * Campo de texto com rótulo sempre visível (nunca só placeholder). O `id` é o `name`, a menos que
  * a página tenha dois campos com o mesmo nome (vários formulários): aí cada um recebe um `id`.
  */
-export function Campo({ rotulo, ajuda, name, id = name, className, ...resto }: CampoProps) {
+export function Campo({ rotulo, ajuda, name, id = name, className, acessorio, ...resto }: CampoProps) {
   const idAjuda = ajuda ? `${id}-ajuda` : undefined;
+  const entrada = (
+    <input
+      id={id}
+      name={name}
+      aria-describedby={idAjuda}
+      className={`${CLASSES_CAMPO} ${acessorio ? "pr-16" : ""} ${className ?? ""}`.trim()}
+      {...resto}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -22,13 +37,14 @@ export function Campo({ rotulo, ajuda, name, id = name, className, ...resto }: C
           {ajuda}
         </p>
       ) : null}
-      <input
-        id={id}
-        name={name}
-        aria-describedby={idAjuda}
-        className={`${CLASSES_CAMPO} ${className ?? ""}`.trim()}
-        {...resto}
-      />
+      {acessorio ? (
+        <div className="relative">
+          {entrada}
+          {acessorio}
+        </div>
+      ) : (
+        entrada
+      )}
     </div>
   );
 }

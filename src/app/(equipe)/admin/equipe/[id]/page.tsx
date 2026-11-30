@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Campo } from "@/components/Campo";
+import { CampoSenha } from "@/components/CampoSenha";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requireStaff } from "@/features/auth/http";
 import { atualizarUsuarioAction, redefinirSenhaAction } from "@/features/equipe/actions";
@@ -48,14 +49,7 @@ export default async function PaginaUsuario({ params }: PageProps<"/admin/equipe
         <p>As sessões abertas desta conta são encerradas.</p>
         <FormularioDeAcao acao={redefinirSenhaAction} rotuloDoBotao="Trocar senha" rotuloEnviando="Trocando…">
           <input type="hidden" name="id" value={usuario.id} />
-          <Campo
-            name="senha"
-            rotulo="Nova senha"
-            ajuda="Pelo menos 10 caracteres."
-            type="password"
-            autoComplete="new-password"
-            required
-          />
+          <CampoSenha name="senha" rotulo="Nova senha" ajuda="Pelo menos 10 caracteres." autoComplete="new-password" />
         </FormularioDeAcao>
       </section>
 

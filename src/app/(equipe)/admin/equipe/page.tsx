@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { classesBotaoPequeno } from "@/components/Botao";
 import { Campo } from "@/components/Campo";
+import { CampoSenha } from "@/components/CampoSenha";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requireStaff } from "@/features/auth/http";
 import { criarUsuarioAction } from "@/features/equipe/actions";
@@ -27,14 +28,7 @@ export default async function PaginaEquipe() {
         <FormularioDeAcao acao={criarUsuarioAction} rotuloDoBotao="Criar conta" rotuloEnviando="Criando…">
           <Campo name="nome" rotulo="Nome completo" autoComplete="off" required />
           <Campo name="email" rotulo="E-mail" type="email" autoComplete="off" required />
-          <Campo
-            name="senha"
-            rotulo="Senha inicial"
-            ajuda="Pelo menos 10 caracteres. Entregue pessoalmente."
-            type="password"
-            autoComplete="new-password"
-            required
-          />
+          <CampoSenha name="senha" rotulo="Senha inicial" ajuda="Pelo menos 10 caracteres. Entregue pessoalmente." autoComplete="new-password" />
         </FormularioDeAcao>
       </section>
 
