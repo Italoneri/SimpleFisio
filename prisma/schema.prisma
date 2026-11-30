@@ -275,6 +275,8 @@ model ServiceSuspension {
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   reopenedAt   DateTime? @db.Timestamptz(3)
   reopenedById String?
+  /// Suspensões confirmadas juntas (vários dias de uma vez). Cada paciente recebe um aviso só por lote.
+  loteId       String
 
   createdBy    User          @relation("CreatedSuspensions", fields: [createdById], references: [id])
   reopenedBy   User?         @relation("ReopenedSuspensions", fields: [reopenedById], references: [id], onDelete: SetNull)
@@ -282,6 +284,7 @@ model ServiceSuspension {
   reminders    Reminder[]
 
   @@index([startsAt])
+  @@index([loteId])
 }
 
 /// Linha única (id = "clinica") com as configurações editáveis pelo admin.

@@ -28,8 +28,8 @@ export type DadosDoTexto = {
   agora: Date;
   /** O paciente tem responsável: o texto fala dele em terceira pessoa. */
   terceiraPessoa: boolean;
-  /** Aviso de atendimento suspenso: o intervalo e quantas consultas do paciente ele cancelou. */
-  suspensao?: { intervalo: Intervalo; consultas: number };
+  /** Aviso de atendimento suspenso: os dias do paciente e quantas consultas dele foram canceladas. */
+  suspensao?: { intervalos: readonly Intervalo[]; consultas: number };
 };
 
 /** "amanhã, sexta-feira, 20 de novembro, às 14h" */
@@ -41,9 +41,9 @@ function quando(dados: DadosDoTexto): string {
   return relativo ? `${relativo}, ${minusculo}` : minusculo;
 }
 
-/** "A {clínica} não terá atendimento na quarta-feira, 3 de dezembro, das 8h às 12h." */
+/** "A {clínica} não terá atendimento na quarta-feira, 3 de dezembro, das 8h às 12h" (ou "em 3 e 4 de…"). */
 function semAtendimento(dados: DadosDoTexto): string {
-  const quandoSuspenso = dados.suspensao ? ` ${quandoDaSuspensao(dados.suspensao.intervalo)}` : "";
+  const quandoSuspenso = dados.suspensao?.intervalos.length ? ` ${quandoDaSuspensao(dados.suspensao.intervalos)}` : "";
   return `A ${dados.clinicName} não terá atendimento${quandoSuspenso}.`;
 }
 

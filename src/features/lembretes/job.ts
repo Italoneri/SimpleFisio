@@ -21,7 +21,7 @@ const ANTECEDENCIAS_PADRAO = [1440, 120];
 const COM_DADOS = {
   appointment: true,
   patient: { include: { _count: { select: { guardians: true } } } },
-  suspension: { select: { id: true, startsAt: true, endsAt: true } },
+  suspension: { select: { id: true, startsAt: true, endsAt: true, loteId: true } },
 } satisfies Prisma.ReminderInclude;
 type Aviso = Prisma.ReminderGetPayload<{ include: typeof COM_DADOS }>;
 
@@ -91,12 +91,23 @@ function motivoParaIgnorar(aviso: Aviso, agora: Date): string | null {
 
 // ---------- 3. Enviar ----------
 
-/** Intervalo da suspensão e quantas consultas deste paciente ela cancelou ("Suas consultas foram canceladas"). */
+const LIMITE_DE_CANCELADAS_NO_AVISO = 100;
+
+/** Dias do lote em que o paciente perdeu consulta, e quantas ("Suas consultas foram canceladas"). */
 async function dadosDaSuspensao(aviso: Aviso): Promise<DadosDoTexto["suspensao"]> {
   const { suspension } = aviso;
   if (!suspension) return undefined;
-  const consultas = await db.appointment.count({ where: { suspensionId: suspension.id, patientId: aviso.patientId } });
-  return { intervalo: { startsAt: suspension.startsAt, endsAt: suspension.endsAt }, consultas };
+  const canceladas = await db.appointment.findMany({
+    where: { patientId: aviso.patientId, suspension: { loteId: suspension.loteId } },
+    select: { suspension: { select: { startsAt: true, endsAt: true } } },
+    take: LIMITE_DE_CANCELADAS_NO_AVISO,
+  });
+  const dias = canceladas.flatMap((consulta) => (consulta.suspension ? [consulta.suspension] : []));
+  const porInicio = new Map([suspension, ...dias].map((dia) => [dia.startsAt.getTime(), dia] as const));
+  const intervalos = [...porInicio.values()]
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map(({ startsAt, endsAt }) => ({ startsAt, endsAt }));
+  return { intervalos, consultas: canceladas.length };
 }
 
 async function enviarComSeguranca(canal: NotificationChannel, aviso: Aviso, agora: Date): Promise<SendResult> {

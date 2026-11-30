@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ReminderStatus } from "@/generated/prisma/client";
+import { somarDias } from "@/lib/datas";
 import {
   descreverSuspensao,
   ehDiaTodo,
   quandoDaSuspensao,
   situacaoDoAviso,
   textoDoRecado,
+  validarDias,
   validarIntervalo,
   type SituacaoDoAviso,
 } from "./regras";
@@ -36,6 +38,28 @@ describe("validarIntervalo", () => {
   });
 });
 
+describe("validarDias", () => {
+  it("devolve um intervalo por dia, em ordem e sem repetir", () => {
+    const resultado = validarDias({ dias: ["2026-12-04", QUARTA, "2026-12-04"], das: "08:00", as: "12:00" }, AGORA);
+
+    expect(resultado).toEqual({
+      ok: true,
+      value: [
+        { startsAt: new Date("2026-12-02T11:00:00Z"), endsAt: new Date("2026-12-02T15:00:00Z") },
+        { startsAt: new Date("2026-12-04T11:00:00Z"), endsAt: new Date("2026-12-04T15:00:00Z") },
+      ],
+    });
+  });
+
+  it.each([
+    ["nenhum dia", [], "sem_dias"],
+    ["um dia que já passou", [QUARTA, "2026-11-30"], "ja_passou"],
+    ["dias demais", Array.from({ length: 63 }, (_, i) => somarDias("2027-01-01", i)), "dias_demais"],
+  ] as const)("recusa %s", (_caso, dias, erro) => {
+    expect(validarDias({ dias, das: "08:00", as: "12:00" }, AGORA)).toEqual({ ok: false, error: erro });
+  });
+});
+
 describe("textos da suspensão", () => {
   const intervalo = (das: string, as: string) => {
     const resultado = validarIntervalo({ dia: QUARTA, das, as }, AGORA);
@@ -49,19 +73,35 @@ describe("textos da suspensão", () => {
   });
 
   it("diz o dia sem horário quando é o dia todo", () => {
-    expect(quandoDaSuspensao(intervalo("00:00", "23:59"))).toBe("na quarta-feira, 2 de dezembro");
+    expect(quandoDaSuspensao([intervalo("00:00", "23:59")])).toBe("na quarta-feira, 2 de dezembro");
     expect(descreverSuspensao(intervalo("00:00", "23:59"))).toBe("Quarta-feira, 2 de dezembro, o dia todo");
   });
 
   it("diz o horário quando é parte do dia", () => {
-    expect(quandoDaSuspensao(intervalo("08:00", "12:30"))).toBe("na quarta-feira, 2 de dezembro, das 8h às 12h30");
+    expect(quandoDaSuspensao([intervalo("08:00", "12:30")])).toBe("na quarta-feira, 2 de dezembro, das 8h às 12h30");
+  });
+
+  describe("em vários dias", () => {
+    const noDia = (dia: string, das: string, as: string) => {
+      const resultado = validarIntervalo({ dia, das, as }, AGORA);
+      if (!resultado.ok) throw new Error("intervalo deveria ser válido");
+      return resultado.value;
+    };
+
+    it.each([
+      ["o dia todo", "00:00", "23:59", "00:00", "23:59", "em 2 de dezembro e 4 de dezembro"],
+      ["no mesmo horário", "08:00", "12:00", "08:00", "12:00", "em 2 de dezembro e 4 de dezembro, das 8h às 12h"],
+      ["em horários diferentes", "08:00", "12:00", "00:00", "23:59", "em 2 de dezembro das 8h às 12h e 4 de dezembro"],
+    ] as const)("lista os dias %s", (_caso, das1, as1, das2, as2, esperado) => {
+      expect(quandoDaSuspensao([noDia(QUARTA, das1, as1), noDia("2026-12-04", das2, as2)])).toBe(esperado);
+    });
   });
 
   it("usa “no” para sábado e domingo", () => {
     const sabado = validarIntervalo({ dia: "2026-12-05", das: "00:00", as: "23:59" }, AGORA);
     if (!sabado.ok) throw new Error("intervalo deveria ser válido");
 
-    expect(quandoDaSuspensao(sabado.value)).toBe("no sábado, 5 de dezembro");
+    expect(quandoDaSuspensao([sabado.value])).toBe("no sábado, 5 de dezembro");
   });
 
   it("escreve o recado do Início para o paciente e para o responsável", () => {

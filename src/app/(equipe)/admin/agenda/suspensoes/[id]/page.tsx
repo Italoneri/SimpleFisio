@@ -111,6 +111,32 @@ function Lista({ lista, suspensionId }: { lista: ListaDeAvisos; suspensionId: st
   );
 }
 
+type DiaDoLote = { id: string; startsAt: Date; endsAt: Date; reopenedAt: Date | null };
+
+/** Os dias suspensos junto, cada um com o seu "Reabrir": a clínica pode voltar a atender num deles só. */
+function DiasDoLote({ lote }: { lote: readonly DiaDoLote[] }) {
+  return (
+    <ul className="flex flex-col gap-2" aria-label="Dias suspensos">
+      {lote.map((dia) => (
+        <li key={dia.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <strong>{descreverSuspensao(dia)}</strong>
+          {dia.reopenedAt ? (
+            <span>Reaberto</span>
+          ) : (
+            <Link
+              href={`/admin/agenda/suspensoes/${dia.id}/reabrir`}
+              aria-label={`Reabrir ${descreverSuspensao(dia)}`}
+              className={classesBotaoPequeno("secundario")}
+            >
+              Reabrir
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Quem já sabe da suspensão e para quem a recepção precisa ligar. Sem atualização automática. */
 export default async function PaginaAvisosDaSuspensao({ params }: PageProps<"/admin/agenda/suspensoes/[id]">) {
   await requireStaff(["ADMIN"]);
@@ -118,22 +144,27 @@ export default async function PaginaAvisosDaSuspensao({ params }: PageProps<"/ad
   const tela = await avisosDaSuspensao(id);
   if (!tela) notFound();
 
-  const { suspensao, listas, total } = tela;
+  const { suspensao, lote, listas, total } = tela;
   const comAvisos = listas.filter((lista) => lista.avisos.length > 0);
+  const variosDias = lote.length > 1;
 
   return (
     <>
       <h1 className="text-2xl font-bold">Atendimento suspenso</h1>
-      <p className="text-lg">
-        <strong>{descreverSuspensao(suspensao)}</strong>
-        {suspensao.reopenedAt ? ". Reaberto: novas marcações estão liberadas." : "."}
-      </p>
+      {variosDias ? (
+        <DiasDoLote lote={lote} />
+      ) : (
+        <p className="text-lg">
+          <strong>{descreverSuspensao(suspensao)}</strong>
+          {suspensao.reopenedAt ? ". Reaberto: novas marcações estão liberadas." : "."}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <Link href={`/admin/agenda/suspensoes/${suspensao.id}`} className={classesBotaoPequeno("primario")}>
           Atualizar
         </Link>
-        {suspensao.reopenedAt ? null : (
+        {variosDias || suspensao.reopenedAt ? null : (
           <Link href={`/admin/agenda/suspensoes/${suspensao.id}/reabrir`} className={classesBotaoPequeno("secundario")}>
             Reabrir
           </Link>
@@ -144,7 +175,7 @@ export default async function PaginaAvisosDaSuspensao({ params }: PageProps<"/ad
       </div>
 
       {total === 0 ? (
-        <p>Nenhum paciente tinha consulta neste horário, então ninguém precisou ser avisado.</p>
+        <p>Nenhum paciente tinha consulta {variosDias ? "nestes horários" : "neste horário"}, então ninguém precisou ser avisado.</p>
       ) : (
         <>
           <ul className="flex flex-wrap gap-x-5 gap-y-1" aria-label="Contagem por situação">

@@ -1,5 +1,14 @@
-import type { Intervalo } from "@/features/agenda/recorrencia";
-import { deLocalParaUtc, diaLocal, formatDataPorExtenso, formatDiaPorExtenso, formatHora, horaLocal, somarDias } from "@/lib/datas";
+import { listar, type Intervalo } from "@/features/agenda/recorrencia";
+import {
+  deLocalParaUtc,
+  diaLocal,
+  formatDataPorExtenso,
+  formatDiaEMes,
+  formatDiaPorExtenso,
+  formatHora,
+  horaLocal,
+  somarDias,
+} from "@/lib/datas";
 import { err, ok, type Result } from "@/lib/result";
 import type { ReminderStatus } from "@/generated/prisma/client";
 
@@ -15,9 +24,14 @@ const DIA_TODO: AtalhoDeHorario = { rotulo: "Dia todo", das: "00:00", as: "23:59
  */
 export const ATALHOS_DE_HORARIO: readonly AtalhoDeHorario[] = [DIA_TODO];
 
-export type ErroDeIntervalo = "formato" | "fim_antes_do_inicio" | "ja_passou";
+export type ErroDeIntervalo = "sem_dias" | "dias_demais" | "formato" | "fim_antes_do_inicio" | "ja_passou";
+
+/** Dois meses de dias seguidos: mais que isso, a recepção suspende em partes. */
+export const MAX_DIAS_DE_UMA_VEZ = 62;
 
 export const MENSAGEM_DO_INTERVALO: Record<ErroDeIntervalo, string> = {
+  sem_dias: "Toque no calendário os dias em que não haverá atendimento.",
+  dias_demais: `Escolha no máximo ${MAX_DIAS_DE_UMA_VEZ} dias de uma vez.`,
   formato: "Escolha o dia e os horários de início e de fim.",
   fim_antes_do_inicio: "O horário de fim precisa ser depois do horário de início.",
   ja_passou: "Este horário já passou. Escolha um horário que ainda não terminou.",
@@ -42,6 +56,20 @@ export function validarIntervalo(entrada: EntradaDoIntervalo, agora: Date): Resu
   return ok(intervalo);
 }
 
+export type EntradaDosDias = { dias: readonly string[]; das: string; as: string };
+
+/** Vários dias com o mesmo "Das" e "Às", em ordem e sem repetir. Um dia inválido recusa todos. */
+export function validarDias(entrada: EntradaDosDias, agora: Date): Result<Intervalo[], ErroDeIntervalo> {
+  const dias = [...new Set(entrada.dias)].sort();
+  if (dias.length === 0) return err("sem_dias");
+  if (dias.length > MAX_DIAS_DE_UMA_VEZ) return err("dias_demais");
+
+  const resultados = dias.map((dia) => validarIntervalo({ dia, das: entrada.das, as: entrada.as }, agora));
+  const recusado = resultados.find((resultado) => !resultado.ok);
+  if (recusado && !recusado.ok) return err(recusado.error);
+  return ok(resultados.flatMap((resultado) => (resultado.ok ? [resultado.value] : [])));
+}
+
 /** Campos do formulário a partir de uma suspensão já gravada. */
 export function entradaDoIntervalo(intervalo: Intervalo): EntradaDoIntervalo {
   return { dia: diaLocal(intervalo.startsAt), das: horaLocal(intervalo.startsAt), as: horaLocal(intervalo.endsAt) };
@@ -60,11 +88,30 @@ const diaPorExtenso = (data: Date): string => minusculaInicial(formatDiaPorExten
 /** "no sábado" e "no domingo", "na" para os outros dias. */
 const comArtigo = (dia: string): string => (/^(sábado|domingo)/.test(dia) ? `no ${dia}` : `na ${dia}`);
 
+const dasAs = (intervalo: Intervalo): string => `das ${formatHora(intervalo.startsAt)} às ${formatHora(intervalo.endsAt)}`;
+
 /** "na quarta-feira, 3 de dezembro" (dia todo) ou "na quarta-feira, 3 de dezembro, das 8h às 12h". */
-export function quandoDaSuspensao(intervalo: Intervalo): string {
+function quandoNumDia(intervalo: Intervalo): string {
   const dia = comArtigo(diaPorExtenso(intervalo.startsAt));
-  if (ehDiaTodo(intervalo)) return dia;
-  return `${dia}, das ${formatHora(intervalo.startsAt)} às ${formatHora(intervalo.endsAt)}`;
+  return ehDiaTodo(intervalo) ? dia : `${dia}, ${dasAs(intervalo)}`;
+}
+
+/** "em 3 de dezembro e 4 de dezembro", com ", das 8h às 12h" quando o horário é o mesmo em todos. */
+function quandoEmVariosDias(intervalos: readonly Intervalo[]): string {
+  const [primeiro] = intervalos;
+  const mesmoHorario = intervalos.every((intervalo) => dasAs(intervalo) === dasAs(primeiro));
+  if (mesmoHorario) {
+    const dias = `em ${listar(intervalos.map((intervalo) => formatDiaEMes(intervalo.startsAt)))}`;
+    return ehDiaTodo(primeiro) ? dias : `${dias}, ${dasAs(primeiro)}`;
+  }
+  const cadaDia = (intervalo: Intervalo): string =>
+    ehDiaTodo(intervalo) ? formatDiaEMes(intervalo.startsAt) : `${formatDiaEMes(intervalo.startsAt)} ${dasAs(intervalo)}`;
+  return `em ${listar(intervalos.map(cadaDia))}`;
+}
+
+/** Quando a clínica não terá atendimento, para o aviso ao paciente. Os intervalos vêm em ordem. */
+export function quandoDaSuspensao(intervalos: readonly Intervalo[]): string {
+  return intervalos.length === 1 ? quandoNumDia(intervalos[0]) : quandoEmVariosDias(intervalos);
 }
 
 /** "Quarta-feira, 3 de dezembro, das 8h às 12h", para as telas da equipe. */

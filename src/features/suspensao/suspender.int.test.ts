@@ -31,7 +31,7 @@ describe("suspender atendimento", () => {
   }
 
   async function suspender(intervalo = MANHA_E_TARDE, agora = AGORA): Promise<string> {
-    const resultado = await suspenderAtendimento(admin, intervalo, agora);
+    const resultado = await suspenderAtendimento(admin, [intervalo], agora);
     if (!resultado.ok) throw new Error("suspensão deveria ter sido criada");
     return resultado.value.suspensionId;
   }
@@ -97,6 +97,40 @@ describe("suspender atendimento", () => {
     expect(JSON.stringify(auditoria.details)).not.toContain("900000");
   });
 
+  it("suspende vários dias num lote: uma suspensão por dia e um aviso por paciente", async () => {
+    const sexta = { startsAt: new Date("2026-12-04T11:00:00Z"), endsAt: new Date("2026-12-04T21:00:00Z") };
+    const naQuarta = await consulta(mariaId, h("14:00"));
+    const naSexta = await consulta(mariaId, new Date("2026-12-04T14:00:00Z"));
+    await consulta(antoniaId, new Date("2026-12-04T15:00:00Z"));
+
+    const resultado = await suspenderAtendimento(admin, [sexta, MANHA_E_TARDE], AGORA);
+
+    if (!resultado.ok) throw new Error("suspensão deveria ter sido criada");
+    const dias = await db.serviceSuspension.findMany({ orderBy: { startsAt: "asc" } });
+    expect(dias).toHaveLength(2);
+    expect(dias[0]?.loteId).toBe(dias[1]?.loteId);
+    expect(resultado.value.suspensionId).toBe(dias[0]?.id);
+    expect(await statusDe(naQuarta)).toBe("CANCELADA");
+    expect(await statusDe(naSexta)).toBe("CANCELADA");
+    const avisos = await avisosDeSuspensao();
+    expect(avisos).toHaveLength(2);
+    expect(avisos.find((a) => a.patientId === mariaId)?.suspensionId).toBe(dias[0]?.id);
+    expect(avisos.find((a) => a.patientId === antoniaId)?.suspensionId).toBe(dias[1]?.id);
+  });
+
+  it("não duplica um dia que já está suspenso ao suspender o lote de novo", async () => {
+    const sexta = { startsAt: new Date("2026-12-04T11:00:00Z"), endsAt: new Date("2026-12-04T21:00:00Z") };
+    await suspender();
+
+    await suspenderAtendimento(admin, [MANHA_E_TARDE, sexta], AGORA);
+
+    expect(await db.serviceSuspension.count()).toBe(2);
+  });
+
+  it("recusa a lista vazia", async () => {
+    expect(await suspenderAtendimento(admin, [], AGORA)).toEqual({ ok: false, error: "sem_dias" });
+  });
+
   it("duas confirmações simultâneas criam uma suspensão e um aviso por paciente", async () => {
     await consulta(mariaId, h("14:00"));
 
@@ -109,7 +143,7 @@ describe("suspender atendimento", () => {
 
   it("cancela também a consulta marcada depois da prévia", async () => {
     await consulta(mariaId, h("14:00"));
-    const previa = await previaDaSuspensao(MANHA_E_TARDE, AGORA);
+    const previa = await previaDaSuspensao([MANHA_E_TARDE], AGORA);
     const marcadaDepois = await consulta(antoniaId, h("16:00"));
 
     await suspender();
@@ -146,7 +180,7 @@ describe("suspender atendimento", () => {
       data: { patientId: mariaId, endpoint: "https://push.exemplo/1", p256dh: "k", auth: "a", viaPhone: "+5562900000001" },
     });
 
-    const previa = await previaDaSuspensao(MANHA_E_TARDE, AGORA);
+    const previa = await previaDaSuspensao([MANHA_E_TARDE], AGORA);
 
     expect(previa).toMatchObject({ pacientes: 2, semLembretes: 1 });
     expect(previa.consultas.map((c) => c.patient.name)).toEqual(["Maria das Dores", "Antônia Pereira", "Maria das Dores"]);

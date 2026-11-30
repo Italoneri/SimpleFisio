@@ -6,10 +6,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import { requirePatient, requireStaff } from "@/features/auth/http";
 import { enviarAvisosAgora } from "@/features/lembretes/consulta";
-import { texto, type EstadoFormulario } from "@/lib/formulario";
+import { texto, textos, type EstadoFormulario } from "@/lib/formulario";
 import { logger } from "@/lib/logger";
 import { marcarCiente, registrarLigacao } from "./avisos";
-import { MENSAGEM_DO_INTERVALO, validarIntervalo } from "./regras";
+import { MENSAGEM_DO_INTERVALO, validarDias } from "./regras";
 import { reabrirAtendimento, suspenderAtendimento } from "./suspender";
 
 const id = z.string().min(1).max(40);
@@ -19,11 +19,11 @@ const ATUALIZE = "Não foi possível fazer isso. Atualize a página.";
 /** "Confirmar e avisar os pacientes". */
 export async function suspenderAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const session = await requireStaff(["ADMIN"]);
-  const entrada = { dia: texto(formData, "dia"), das: texto(formData, "das"), as: texto(formData, "as") };
-  const intervalo = validarIntervalo(entrada, new Date());
-  if (!intervalo.ok) return { erro: MENSAGEM_DO_INTERVALO[intervalo.error] };
+  const entrada = { dias: textos(formData, "dia"), das: texto(formData, "das"), as: texto(formData, "as") };
+  const intervalos = validarDias(entrada, new Date());
+  if (!intervalos.ok) return { erro: MENSAGEM_DO_INTERVALO[intervalos.error] };
 
-  const resultado = await suspenderAtendimento(session, intervalo.value);
+  const resultado = await suspenderAtendimento(session, intervalos.value);
   if (!resultado.ok) return { erro: ATUALIZE };
 
   // Os avisos saem logo depois da resposta; se falhar, o job periódico envia.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { travarAgenda, type Ator } from "@/features/agenda/consultas";
 import type { Intervalo } from "@/features/agenda/recorrencia";
 import { STATUS_ATIVOS } from "@/features/agenda/status";
@@ -6,10 +7,11 @@ import { chaveSuspensao } from "@/features/lembretes/fila";
 import { db, type Tx } from "@/lib/db";
 import { err, ok, type Result } from "@/lib/result";
 
-// Suspender atendimento: cancela as consultas de um intervalo que ainda não começaram, avisa cada
-// paciente uma vez só e bloqueia novas marcações no intervalo até alguém reabrir.
+// Suspender atendimento: cancela as consultas dos intervalos que ainda não começaram, avisa cada
+// paciente uma vez só e bloqueia novas marcações nos intervalos até alguém reabrir. Vários dias
+// confirmados juntos viram uma suspensão por dia, todas no mesmo lote.
 
-export type ErroDeSuspensao = "proibido" | "nao_encontrada";
+export type ErroDeSuspensao = "proibido" | "nao_encontrada" | "sem_dias";
 
 const LIMITE_DE_CONSULTAS = 1000;
 const LIMITE_DA_LISTA = 100;
@@ -20,12 +22,12 @@ const LIMITE_DO_CALENDARIO = 200;
  * Consultas ativas que ainda não começaram e encostam no intervalo. Quem já começou fica como
  * está, mesmo sem presença marcada: suspender às 10h um intervalo das 8h às 18h não mexe nas das 8h.
  */
-function consultasAtingidas(tx: Tx, intervalo: Intervalo, agora: Date) {
+function consultasAtingidas(tx: Tx, intervalos: readonly Intervalo[], agora: Date) {
   return tx.appointment.findMany({
     where: {
       status: { in: STATUS_ATIVOS },
-      startsAt: { gt: agora, lt: intervalo.endsAt },
-      endsAt: { gt: intervalo.startsAt },
+      startsAt: { gt: agora },
+      OR: intervalos.map((intervalo) => ({ startsAt: { lt: intervalo.endsAt }, endsAt: { gt: intervalo.startsAt } })),
     },
     orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
     select: { id: true, startsAt: true, patient: { select: { id: true, name: true } } },
@@ -40,27 +42,38 @@ export type PreviaDaSuspensao = {
 };
 
 /** O que a página de confirmação mostra. É só uma prévia: a confirmação recalcula tudo. */
-export async function previaDaSuspensao(intervalo: Intervalo, agora: Date = new Date()): Promise<PreviaDaSuspensao> {
-  const consultas = await consultasAtingidas(db, intervalo, agora);
+export async function previaDaSuspensao(
+  intervalos: readonly Intervalo[],
+  agora: Date = new Date(),
+): Promise<PreviaDaSuspensao> {
+  if (intervalos.length === 0) return { consultas: [], pacientes: 0, semLembretes: 0 };
+  const consultas = await consultasAtingidas(db, intervalos, agora);
   const pacientes = [...new Set(consultas.map((c) => c.patient.id))];
   const semLembretes = await db.patient.count({ where: { id: { in: pacientes }, pushSubscriptions: { none: {} } } });
   return { consultas, pacientes: pacientes.length, semLembretes };
 }
 
-type Cancelamento = { suspensionId: string; canceladas: number; pacientes: number };
+type SuspensaoCriada = Intervalo & { id: string };
 
-/** Cancela, marca com a suspensão e cria um aviso por paciente, tudo na transação da confirmação. */
-async function cancelarAtingidas(tx: Tx, suspensionId: string, ids: string[], agora: Date): Promise<Cancelamento> {
+/** Cancela o que a suspensão atinge e marca com ela. Devolve o paciente de cada consulta cancelada. */
+async function cancelarAtingidas(tx: Tx, suspensao: SuspensaoCriada, agora: Date): Promise<string[]> {
+  const atingidas = await consultasAtingidas(tx, [suspensao], agora);
   // O status entra no filtro porque cancelar uma consulta comum não passa pela trava da agenda.
   const canceladas = await tx.appointment.updateManyAndReturn({
-    where: { id: { in: ids }, status: { in: STATUS_ATIVOS } },
-    data: { status: "CANCELADA", suspensionId },
+    where: { id: { in: atingidas.map((c) => c.id) }, status: { in: STATUS_ATIVOS } },
+    data: { status: "CANCELADA", suspensionId: suspensao.id },
     select: { patientId: true },
   });
-  const pacientes = [...new Set(canceladas.map((c) => c.patientId))];
-  // Um aviso de suspensão por paciente, e nenhum aviso comum de cancelamento: uma mensagem só.
+  return canceladas.map((c) => c.patientId);
+}
+
+/**
+ * Um aviso de suspensão por paciente no lote inteiro, e nenhum aviso comum de cancelamento: uma
+ * mensagem só, mesmo com consultas em vários dias. O aviso fica ligado ao primeiro dia do paciente.
+ */
+async function avisarPacientes(tx: Tx, primeiroDiaDoPaciente: ReadonlyMap<string, string>, agora: Date): Promise<void> {
   await tx.reminder.createMany({
-    data: pacientes.map((patientId) => ({
+    data: [...primeiroDiaDoPaciente].map(([patientId, suspensionId]) => ({
       kind: "ATENDIMENTO_SUSPENSO" as const,
       dedupeKey: chaveSuspensao(suspensionId, patientId),
       patientId,
@@ -69,44 +82,78 @@ async function cancelarAtingidas(tx: Tx, suspensionId: string, ids: string[], ag
     })),
     skipDuplicates: true,
   });
-  return { suspensionId, canceladas: canceladas.length, pacientes: pacientes.length };
+}
+
+async function auditarSuspensao(
+  tx: Tx,
+  dados: { actor: Ator; suspensao: SuspensaoCriada & { loteId: string }; pacientesDasCanceladas: readonly string[] },
+): Promise<void> {
+  const { actor, suspensao, pacientesDasCanceladas } = dados;
+  await registrarAuditoria(tx, {
+    actorUserId: actor.userId,
+    action: "atendimento.suspender",
+    entityType: "ServiceSuspension",
+    entityId: suspensao.id,
+    details: {
+      startsAt: suspensao.startsAt.toISOString(),
+      endsAt: suspensao.endsAt.toISOString(),
+      loteId: suspensao.loteId,
+      canceladas: pacientesDasCanceladas.length,
+      pacientes: new Set(pacientesDasCanceladas).size,
+    },
+  });
+}
+
+const mesmoIntervalo = (a: Intervalo, b: Intervalo): boolean =>
+  a.startsAt.getTime() === b.startsAt.getTime() && a.endsAt.getTime() === b.endsAt.getTime();
+
+const porInicio = (a: Intervalo, b: Intervalo): number => a.startsAt.getTime() - b.startsAt.getTime();
+
+/** Cria as suspensões do lote, cancela dia a dia e avisa cada paciente uma vez. Devolve o primeiro dia. */
+async function criarLote(tx: Tx, dados: { actor: Ator; intervalos: Intervalo[]; agora: Date }): Promise<string> {
+  const { actor, intervalos, agora } = dados;
+  const loteId = randomUUID();
+  const criadas = await tx.serviceSuspension.createManyAndReturn({
+    data: intervalos.map((intervalo) => ({ ...intervalo, loteId, createdById: actor.userId })),
+    select: { id: true, startsAt: true, endsAt: true, loteId: true },
+  });
+  const emOrdem = [...criadas].sort(porInicio);
+
+  const primeiroDiaDoPaciente = new Map<string, string>();
+  // Um dia de cada vez: a consulta que encosta em dois dias fica com o primeiro.
+  for (const suspensao of emOrdem) {
+    const pacientesDasCanceladas = await cancelarAtingidas(tx, suspensao, agora);
+    pacientesDasCanceladas.forEach((patientId) => {
+      if (!primeiroDiaDoPaciente.has(patientId)) primeiroDiaDoPaciente.set(patientId, suspensao.id);
+    });
+    await auditarSuspensao(tx, { actor, suspensao, pacientesDasCanceladas });
+  }
+  await avisarPacientes(tx, primeiroDiaDoPaciente, agora);
+  return emOrdem[0].id;
 }
 
 /**
- * Confirma a suspensão sob a trava da agenda: nenhuma consulta nasce no intervalo enquanto isso,
- * e o clique duplo (ou duas recepcionistas ao mesmo tempo) devolve a suspensão que já existe.
+ * Confirma a suspensão sob a trava da agenda: nenhuma consulta nasce nos intervalos enquanto isso,
+ * e o clique duplo (ou duas recepcionistas ao mesmo tempo) não duplica um dia que já está suspenso.
  */
 export async function suspenderAtendimento(
   actor: Ator,
-  intervalo: Intervalo,
+  intervalos: readonly Intervalo[],
   agora: Date = new Date(),
 ): Promise<Result<{ suspensionId: string }, ErroDeSuspensao>> {
   if (actor.role !== "ADMIN") return err("proibido");
+  if (intervalos.length === 0) return err("sem_dias");
 
   const suspensionId = await db.$transaction(async (tx) => {
     await travarAgenda(tx);
-    const existente = await tx.serviceSuspension.findFirst({
-      where: { reopenedAt: null, startsAt: intervalo.startsAt, endsAt: intervalo.endsAt },
-      select: { id: true },
+    const existentes = await tx.serviceSuspension.findMany({
+      where: { reopenedAt: null, OR: intervalos.map((i) => ({ startsAt: i.startsAt, endsAt: i.endsAt })) },
+      orderBy: { startsAt: "asc" },
+      select: { id: true, startsAt: true, endsAt: true },
     });
-    if (existente) return existente.id;
-
-    const atingidas = await consultasAtingidas(tx, intervalo, agora);
-    const suspensao = await tx.serviceSuspension.create({ data: { ...intervalo, createdById: actor.userId } });
-    const resultado = await cancelarAtingidas(tx, suspensao.id, atingidas.map((c) => c.id), agora);
-    await registrarAuditoria(tx, {
-      actorUserId: actor.userId,
-      action: "atendimento.suspender",
-      entityType: "ServiceSuspension",
-      entityId: suspensao.id,
-      details: {
-        startsAt: intervalo.startsAt.toISOString(),
-        endsAt: intervalo.endsAt.toISOString(),
-        canceladas: resultado.canceladas,
-        pacientes: resultado.pacientes,
-      },
-    });
-    return suspensao.id;
+    const novos = intervalos.filter((intervalo) => !existentes.some((e) => mesmoIntervalo(e, intervalo)));
+    if (novos.length === 0) return existentes[0].id;
+    return criarLote(tx, { actor, intervalos: novos, agora });
   });
   return ok({ suspensionId });
 }

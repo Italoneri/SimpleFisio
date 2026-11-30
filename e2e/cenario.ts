@@ -131,7 +131,12 @@ async function criarSuspensao(adminId: string): Promise<string> {
 
   const dia = somarDias(diaLocal(new Date()), 5);
   const suspensao = await db.serviceSuspension.create({
-    data: { startsAt: deLocalParaUtc(dia, "08:00"), endsAt: deLocalParaUtc(dia, "12:00"), createdById: adminId },
+    data: {
+      startsAt: deLocalParaUtc(dia, "08:00"),
+      endsAt: deLocalParaUtc(dia, "12:00"),
+      createdById: adminId,
+      loteId: "lote-do-cenario",
+    },
   });
   const avisos: AvisoFixo[] = [
     { nome: "Benedita Souza", phone: "+5562900000011", status: "SEM_DESTINO" },

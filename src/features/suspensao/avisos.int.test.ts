@@ -15,6 +15,8 @@ import { suspenderAtendimento } from "./suspender";
 const h = (hora: string): Date => new Date(`2026-12-02T${hora}:00Z`);
 const AGORA = new Date("2026-12-01T13:00:00Z"); // véspera, 10h em São Paulo
 const MANHA: Intervalo = { startsAt: h("11:00"), endsAt: h("15:00") }; // 8h às 12h
+// Sexta-feira, 4 de dezembro, das 8h às 12h.
+const MANHA_DE_SEXTA: Intervalo = { startsAt: new Date("2026-12-04T11:00:00Z"), endsAt: new Date("2026-12-04T15:00:00Z") };
 const MARCADA_EM = new Date("2026-11-20T12:00:00Z");
 
 class CanalQueGuarda implements NotificationChannel {
@@ -44,8 +46,8 @@ describe("avisos da suspensão", () => {
     return resultado.value.id;
   }
 
-  async function suspender(): Promise<string> {
-    const resultado = await suspenderAtendimento(admin, MANHA, AGORA);
+  async function suspender(intervalos: Intervalo[] = [MANHA]): Promise<string> {
+    const resultado = await suspenderAtendimento(admin, intervalos, AGORA);
     if (!resultado.ok) throw new Error("suspensão deveria ter sido criada");
     return resultado.value.suspensionId;
   }
@@ -74,6 +76,33 @@ describe("avisos da suspensão", () => {
         "Olá, Maria. A Clínica Teste não terá atendimento na quarta-feira, 2 de dezembro, das 8h às 12h. " +
           "Suas consultas foram canceladas.",
       );
+    });
+
+    it("manda uma mensagem só para quem tem consulta em vários dias do lote, citando os dias", async () => {
+      await consulta(mariaId, h("12:00"));
+      await consulta(mariaId, new Date("2026-12-04T12:00:00Z"));
+      await suspender([MANHA, MANHA_DE_SEXTA]);
+      await semAvisosAntigos();
+      const canal = new CanalQueGuarda();
+
+      await processarPendentes(AGORA, canal);
+
+      expect(canal.enviados).toHaveLength(1);
+      expect(canal.enviados[0]).toContain(
+        "A Clínica Teste não terá atendimento em 2 de dezembro e 4 de dezembro, das 8h às 12h. " +
+          "Suas consultas foram canceladas.",
+      );
+    });
+
+    it("cita só os dias do lote em que o paciente tinha consulta", async () => {
+      await consulta(mariaId, new Date("2026-12-04T12:00:00Z"));
+      await suspender([MANHA, MANHA_DE_SEXTA]);
+      await semAvisosAntigos();
+      const canal = new CanalQueGuarda();
+
+      await processarPendentes(AGORA, canal);
+
+      expect(canal.enviados[0]).toContain("não terá atendimento na sexta-feira, 4 de dezembro, das 8h às 12h.");
     });
 
     it.each<[string, WebPushChannel, ReminderStatus]>([
@@ -174,6 +203,21 @@ describe("avisos da suspensão", () => {
       });
     });
 
+    it("junta os dias do lote: um aviso por paciente, com as consultas de todos os dias", async () => {
+      await consulta(mariaId, h("12:00"));
+      await consulta(mariaId, new Date("2026-12-04T12:00:00Z"));
+      const primeiroDia = await suspender([MANHA_DE_SEXTA, MANHA]);
+      const sexta = await db.serviceSuspension.findFirstOrThrow({ where: { startsAt: MANHA_DE_SEXTA.startsAt } });
+
+      const tela = await avisosDaSuspensao(sexta.id);
+
+      expect(tela?.lote.map((dia) => dia.id)).toEqual([primeiroDia, sexta.id]);
+      expect(tela?.total).toBe(1);
+      expect(tela?.listas.find((l) => l.situacao === "enviando")?.avisos[0]).toMatchObject({
+        consultas: [h("12:00"), new Date("2026-12-04T12:00:00Z")],
+      });
+    });
+
     it("“Já liguei” grava quem ligou e quando, e audita sem telefone", async () => {
       await consulta(mariaId, h("12:00"));
       const suspensionId = await suspender();
@@ -204,6 +248,15 @@ describe("avisos da suspensão", () => {
       await db.appointment.update({ where: { id }, data: { status: "CANCELADA" } });
 
       expect(await recadosDeSuspensao(mariaId, AGORA)).toEqual([]);
+    });
+
+    it("marca “ciente” enquanto ainda há recado de algum dia do lote", async () => {
+      await consulta(mariaId, h("12:00"));
+      await consulta(mariaId, new Date("2026-12-04T12:00:00Z"));
+      await suspender([MANHA, MANHA_DE_SEXTA]);
+
+      // Depois da consulta de quarta, o aviso (ligado à quarta) ainda vale pela de sexta.
+      expect(await marcarCiente(mariaId, h("13:00"))).toBe(1);
     });
 
     it("marca “ciente” uma vez só e só enquanto o recado aparece", async () => {

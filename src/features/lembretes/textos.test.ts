@@ -12,7 +12,7 @@ const BASE: DadosDoTexto = {
   terceiraPessoa: false,
   // Quarta-feira, 25 de novembro, das 8h às 12h em São Paulo.
   suspensao: {
-    intervalo: { startsAt: new Date("2026-11-25T11:00:00Z"), endsAt: new Date("2026-11-25T15:00:00Z") },
+    intervalos: [{ startsAt: new Date("2026-11-25T11:00:00Z"), endsAt: new Date("2026-11-25T15:00:00Z") }],
     consultas: 1,
   },
 };
@@ -99,13 +99,19 @@ describe("montarTexto", () => {
   describe("atendimento suspenso", () => {
     const CLINICA = "Clínica-Escola de Fisioterapia";
     const DIA_TODO = { startsAt: new Date("2026-11-25T03:00:00Z"), endsAt: new Date("2026-11-26T02:59:00Z") };
+    const DIA_TODO_27 = { startsAt: new Date("2026-11-27T03:00:00Z"), endsAt: new Date("2026-11-28T02:59:00Z") };
 
     it.each([
       ["uma consulta, parte do dia", BASE, `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro, das 8h às 12h. Sua consulta foi cancelada.`],
       [
         "várias consultas, dia todo",
-        { ...BASE, suspensao: { intervalo: DIA_TODO, consultas: 2 } },
+        { ...BASE, suspensao: { intervalos: [DIA_TODO], consultas: 2 } },
         `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro. Suas consultas foram canceladas.`,
+      ],
+      [
+        "consultas em vários dias, uma mensagem só",
+        { ...BASE, suspensao: { intervalos: [DIA_TODO, DIA_TODO_27], consultas: 2 } },
+        `A ${CLINICA} não terá atendimento em 25 de novembro e 27 de novembro. Suas consultas foram canceladas.`,
       ],
     ] as const)("%s", (_caso, dados, frase) => {
       expect(montarTexto("ATENDIMENTO_SUSPENSO", dados).body).toBe(
@@ -117,7 +123,7 @@ describe("montarTexto", () => {
       [1, "A consulta de Maria foi cancelada."],
       [3, "As consultas de Maria foram canceladas."],
     ] as const)("fala do paciente em terceira pessoa com %i consulta(s)", (consultas, frase) => {
-      const dados: DadosDoTexto = { ...BASE, terceiraPessoa: true, suspensao: { intervalo: DIA_TODO, consultas } };
+      const dados: DadosDoTexto = { ...BASE, terceiraPessoa: true, suspensao: { intervalos: [DIA_TODO], consultas } };
 
       expect(montarTexto("ATENDIMENTO_SUSPENSO", dados).body).toBe(
         `A ${CLINICA} não terá atendimento na quarta-feira, 25 de novembro. ${frase} ` +

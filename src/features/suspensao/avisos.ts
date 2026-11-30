@@ -10,6 +10,8 @@ import { ORDEM_DAS_SITUACOES, situacaoDoAviso, type SituacaoDoAviso } from "./re
 const TIPO = "ATENDIMENTO_SUSPENSO" satisfies Prisma.ReminderWhereInput["kind"];
 const LIMITE_DE_AVISOS = 1000;
 const LIMITE_DE_RECADOS = 20;
+/** Bem acima dos dias que a clínica suspende de uma vez. */
+const LIMITE_DE_DIAS_DO_LOTE = 100;
 
 const DADOS_DO_AVISO = {
   id: true,
@@ -54,18 +56,31 @@ export type ListaDeAvisos = { situacao: SituacaoDoAviso; avisos: AvisoDoPaciente
 const agruparPorSituacao = (avisos: AvisoDoPaciente[]): ListaDeAvisos[] =>
   ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, avisos: avisos.filter((a) => a.situacao === situacao) }));
 
-/** A suspensão e, por paciente avisado, em que pé está o aviso. Cada paciente cai em uma lista só. */
+/**
+ * A suspensão, os outros dias suspensos junto com ela (o lote) e, por paciente avisado, em que pé
+ * está o aviso. Cada paciente cai em uma lista só, com as consultas canceladas em todos os dias.
+ */
 export async function avisosDaSuspensao(suspensionId: string) {
-  const suspensao = await db.serviceSuspension.findUnique({
-    where: { id: suspensionId },
-    include: {
-      reminders: { where: { kind: TIPO }, select: DADOS_DO_AVISO, take: LIMITE_DE_AVISOS },
-      appointments: { select: { patientId: true, startsAt: true }, orderBy: { startsAt: "asc" }, take: LIMITE_DE_AVISOS },
-    },
-  });
+  const suspensao = await db.serviceSuspension.findUnique({ where: { id: suspensionId } });
   if (!suspensao) return null;
 
-  const { reminders, appointments, ...dados } = suspensao;
+  const lote = await db.serviceSuspension.findMany({
+    where: { loteId: suspensao.loteId },
+    orderBy: { startsAt: "asc" },
+    select: { id: true, startsAt: true, endsAt: true, reopenedAt: true },
+    take: LIMITE_DE_DIAS_DO_LOTE,
+  });
+  const doLote = { suspensionId: { in: lote.map((dia) => dia.id) } };
+  const [reminders, appointments] = await Promise.all([
+    db.reminder.findMany({ where: { kind: TIPO, ...doLote }, select: DADOS_DO_AVISO, take: LIMITE_DE_AVISOS }),
+    db.appointment.findMany({
+      where: doLote,
+      select: { patientId: true, startsAt: true },
+      orderBy: { startsAt: "asc" },
+      take: LIMITE_DE_AVISOS,
+    }),
+  ]);
+
   const avisos = reminders
     .map((aviso) => ({
       reminderId: aviso.id,
@@ -76,7 +91,7 @@ export async function avisosDaSuspensao(suspensionId: string) {
       motivo: aviso.status === "IGNORADO" ? aviso.error : null,
     }))
     .sort((a, b) => a.nomeDoPaciente.localeCompare(b.nomeDoPaciente, "pt-BR"));
-  return { suspensao: dados, listas: agruparPorSituacao(avisos), total: avisos.length };
+  return { suspensao, lote, listas: agruparPorSituacao(avisos), total: avisos.length };
 }
 
 /** "Já liguei": tira o paciente de "Precisa ligar". A auditoria não leva telefone. */
@@ -130,16 +145,19 @@ export function recadosDeSuspensao(patientId: string, agora: Date = new Date()) 
 
 /**
  * O paciente abriu o Início com o recado na tela: é o "ciente" da recepção. Só marca os avisos
- * das suspensões cujo recado ainda aparece, e nunca troca o horário da primeira vez.
+ * dos lotes cujo recado ainda aparece, e nunca troca o horário da primeira vez.
  */
 export async function marcarCiente(patientId: string, agora: Date = new Date()): Promise<number> {
+  const recados = await db.appointment.findMany({
+    where: canceladasPorSuspensao(patientId, agora),
+    select: { suspension: { select: { loteId: true } } },
+    take: LIMITE_DE_RECADOS,
+  });
+  const lotes = [...new Set(recados.flatMap((recado) => (recado.suspension ? [recado.suspension.loteId] : [])))];
+  if (lotes.length === 0) return 0;
+
   const { count } = await db.reminder.updateMany({
-    where: {
-      patientId,
-      kind: TIPO,
-      seenAt: null,
-      suspension: { appointments: { some: canceladasPorSuspensao(patientId, agora) } },
-    },
+    where: { patientId, kind: TIPO, seenAt: null, suspension: { loteId: { in: lotes } } },
     data: { seenAt: agora },
   });
   return count;
