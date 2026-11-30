@@ -122,7 +122,7 @@ Situações que o spec implica, que nenhum teste "natural" cobre e que mais pode
 
 ---
 
-### Tarefa 1: Banco e regras da avaliação
+### Task 1: Banco e regras da avaliação
 
 Etapa 1 do spec (seções 2, 3.3, 4 e 5).
 
@@ -227,7 +227,7 @@ Etapa 1 do spec (seções 2, 3.3, 4 e 5).
 
 ---
 
-### Tarefa 2: LGPD, retenção e privacidade
+### Task 2: LGPD, retenção e privacidade
 
 Etapa 2 do spec (seção 7).
 
@@ -274,7 +274,7 @@ Etapa 2 do spec (seção 7).
 
 ---
 
-### Tarefa 3: Telas do paciente
+### Task 3: Telas do paciente
 
 Etapa 3 do spec (seção 3).
 
@@ -323,7 +323,7 @@ Etapa 3 do spec (seção 3).
 
 ---
 
-### Tarefa 4: Tela da recepção
+### Task 4: Tela da recepção
 
 Etapa 4 do spec (seções 6.1 a 6.4).
 
@@ -385,7 +385,7 @@ Etapa 4 do spec (seções 6.1 a 6.4).
 
 ---
 
-### Tarefa 5: CSV para a coordenação
+### Task 5: CSV para a coordenação
 
 Etapa 5 do spec (seção 6.5).
 
@@ -425,7 +425,7 @@ Etapa 5 do spec (seção 6.5).
 
 ---
 
-### Tarefa 6: Documentação
+### Task 6: Documentação
 
 Etapa 6 do spec.
 
