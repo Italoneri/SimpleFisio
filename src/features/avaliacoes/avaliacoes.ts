@@ -1,14 +1,13 @@
 import type { PatientSession, SessionData } from "@/features/auth/sessao";
 import { Prisma, type FeedbackTopic } from "@/generated/prisma/client";
-import { somarMinutos } from "@/lib/datas";
 import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { err, ok, type Result } from "@/lib/result";
 import {
-  JANELA_DA_AVALIACAO_DIAS,
   LIMITE_DO_COMENTARIO,
   chaveDaPessoa,
   consultaParaAvaliar,
+  inicioDaJanela,
   normalizarComentario,
   podeSerAvaliada,
   quemResponde,
@@ -18,7 +17,6 @@ import {
   type RespostaDaPessoa,
 } from "./regras";
 
-const MINUTOS_POR_DIA = 24 * 60;
 const LIMITE_DE_CONSULTAS = 20;
 
 const DADOS_DA_CONSULTA = {
@@ -33,8 +31,6 @@ const DADOS_DA_CONSULTA = {
 const SEM_DETALHES = { rating: { not: null }, detailsAt: null } satisfies Prisma.AppointmentFeedbackWhereInput;
 
 const ehPaciente = (session: SessionData): session is PatientSession => session.kind === "PATIENT";
-
-const inicioDaJanela = (agora: Date): Date => somarMinutos(agora, -JANELA_DA_AVALIACAO_DIAS * MINUTOS_POR_DIA);
 
 /** Quem está na sessão: o paciente ou um responsável que ainda existe. */
 async function pessoaDaSessao(tx: Tx, session: PatientSession): Promise<Pessoa | null> {
@@ -118,7 +114,7 @@ export async function darNota(
 ): Promise<Result<"gravada" | "ja_respondida", "nao_pode_avaliar">> {
   if (!ehPaciente(session)) return err("nao_pode_avaliar");
   try {
-    return await db.$transaction(async (tx) => {
+    const gravada = await db.$transaction(async (tx): Promise<Result<Pessoa["tipo"] | "ja_respondida", "nao_pode_avaliar">> => {
       const pessoa = await pessoaDaSessao(tx, session);
       if (!pessoa) return err("nao_pode_avaliar");
       const achada = await consultaAvaliavel(tx, session, pessoa, appointmentId, agora);
@@ -134,9 +130,12 @@ export async function darNota(
           rating: nota,
         },
       });
-      logger.info("avaliacao.nota", { appointmentId, respondent: pessoa.tipo, nota });
-      return ok("gravada");
+      return ok(pessoa.tipo);
     });
+    if (!gravada.ok) return gravada;
+    if (gravada.value === "ja_respondida") return ok("ja_respondida");
+    logger.info("avaliacao.nota", { appointmentId, respondent: gravada.value, nota });
+    return ok("gravada");
   } catch (erro) {
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") return ok("ja_respondida");
     throw erro;

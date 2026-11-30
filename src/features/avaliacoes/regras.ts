@@ -72,7 +72,7 @@ export type ConsultaAvaliavel = {
 
 export type RespostaDaPessoa = { appointmentId: string; createdAt: Date };
 
-const inicioDaJanela = (agora: Date): Date => somarMinutos(agora, -JANELA_DA_AVALIACAO_DIAS * MINUTOS_POR_DIA);
+export const inicioDaJanela = (agora: Date): Date => somarMinutos(agora, -JANELA_DA_AVALIACAO_DIAS * MINUTOS_POR_DIA);
 
 export function podeSerAvaliada(
   consulta: ConsultaAvaliavel,
