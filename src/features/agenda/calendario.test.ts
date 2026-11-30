@@ -5,11 +5,11 @@ describe("ocupacaoDoDia", () => {
   it.each([
     [0, "livre"],
     [1, "pouca"],
-    [3, "pouca"],
-    [4, "media"],
-    [7, "media"],
-    [8, "cheia"],
+    [9, "pouca"],
+    [10, "media"],
+    [19, "media"],
     [20, "cheia"],
+    [35, "cheia"],
   ] as const)("classifica %i consultas como %s", (quantidade, esperada) => {
     expect(ocupacaoDoDia(quantidade)).toBe(esperada);
   });

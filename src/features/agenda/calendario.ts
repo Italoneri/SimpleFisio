@@ -4,8 +4,8 @@ import { diasDaSemanaDe } from "./periodo";
 /** Ocupação de um dia no calendário, pela quantidade de consultas marcadas. */
 export type Ocupacao = "livre" | "pouca" | "media" | "cheia";
 
-const MINIMO_PARA_MEDIA = 4;
-const MINIMO_PARA_CHEIA = 8;
+const MINIMO_PARA_MEDIA = 10;
+const MINIMO_PARA_CHEIA = 20;
 const DIAS_POR_SEMANA = 7;
 const FORMATO_DE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 
