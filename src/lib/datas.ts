@@ -140,3 +140,11 @@ export function horaLocal(data: Date): string {
   const { hora, minuto } = partesLocais(data);
   return `${doisDigitos(hora)}:${doisDigitos(minuto)}`;
 }
+
+const formatadorMesEAno = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, month: "long", year: "numeric" });
+
+/** "Dezembro de 2026", para um mês AAAA-MM. */
+export function formatMesEAno(mes: string): string {
+  const texto = formatadorMesEAno.format(deLocalParaUtc(`${mes}-01`, "12:00"));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}

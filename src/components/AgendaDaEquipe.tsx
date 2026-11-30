@@ -3,6 +3,7 @@ import { agendaEntre } from "@/features/agenda/consultas";
 import { diasDaSemanaDe, periodoDaAgenda, type Visao } from "@/features/agenda/periodo";
 import { deLocalParaUtc, diaLocal, formatDataCurta, formatDiaPorExtenso, somarDias } from "@/lib/datas";
 import { classesBotaoPequeno } from "./Botao";
+import { CalendarioDaAgenda } from "./CalendarioDaAgenda";
 import { TabelaDeConsultas } from "./TabelaDeConsultas";
 
 type AgendaDaEquipeProps = {
@@ -10,6 +11,8 @@ type AgendaDaEquipeProps = {
   caminho: string;
   dia: string;
   visao: Visao;
+  /** Mês aberto no calendário (AAAA-MM), quando a pessoa navega pelos meses. */
+  mesDoCalendario: string | undefined;
 };
 
 const MEIO_DIA = "12:00";
@@ -63,14 +66,14 @@ function SeletorDeDia({ dia, hoje, link }: SeletorDeDiaProps) {
 }
 
 /** Agenda por dia ou por semana, para a recepção. */
-export async function AgendaDaEquipe({ caminho, dia, visao }: AgendaDaEquipeProps) {
+export async function AgendaDaEquipe({ caminho, dia, visao, mesDoCalendario }: AgendaDaEquipeProps) {
   const agora = new Date();
   const hoje = diaLocal(agora);
   const periodo = periodoDaAgenda(dia, visao);
   const consultas = await agendaEntre({ inicio: periodo.inicio, fim: periodo.fim });
 
-  const link = (novoDia: string, novaVisao: Visao = visao): string => {
-    const parametros = new URLSearchParams({ dia: novoDia, visao: novaVisao });
+  const link = (novoDia: string, novaVisao: Visao = visao, calendario?: string): string => {
+    const parametros = new URLSearchParams({ dia: novoDia, visao: novaVisao, ...(calendario ? { calendario } : {}) });
     return `${caminho}?${parametros.toString()}`;
   };
   const rotuloDoPeriodo = visao === "dia" ? "dia" : "semana";
@@ -88,6 +91,13 @@ export async function AgendaDaEquipe({ caminho, dia, visao }: AgendaDaEquipeProp
         <Link href={link(hoje)} className={classesBotaoPequeno()}>
           Hoje
         </Link>
+        <CalendarioDaAgenda
+          dia={dia}
+          hoje={hoje}
+          mesAberto={mesDoCalendario}
+          linkDoDia={(novoDia) => link(novoDia, "dia")}
+          linkDoMes={(mes) => link(dia, visao, mes)}
+        />
         {visao === "semana" ? (
           <Link href={link(periodo.proximo)} className={classesBotaoPequeno()}>
             Próxima semana →

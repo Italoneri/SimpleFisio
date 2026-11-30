@@ -6,6 +6,7 @@ import {
   agendaEntre,
   cancelarConsulta,
   consultasFuturas,
+  consultasPorDia,
   criarConsulta,
   criarSerie,
   historico,
@@ -349,6 +350,22 @@ describe("agenda", () => {
       await criada(somarMinutos(h("20", "17:00"), 7 * 24 * 60));
 
       expect(await agendaEntre({ inicio: h("20", "03:00"), fim: h("21", "03:00") })).toHaveLength(2);
+    });
+  });
+
+  describe("consultasPorDia", () => {
+    it("conta por dia de São Paulo e ignora as canceladas", async () => {
+      await criada(h("20", "13:00"));
+      await nova(h("20", "13:00"), c.outroPacienteId);
+      const cancelada = await criada(h("21", "13:00"));
+      await cancelarConsulta(c.admin, cancelada, "esta", AGORA);
+      await criada(h("22", "13:00"));
+
+      const contagem = await consultasPorDia({ inicio: h("20", "03:00"), fim: h("22", "03:00") });
+
+      expect(contagem.get("2026-11-20")).toBe(2);
+      expect(contagem.has("2026-11-21")).toBe(false);
+      expect(contagem.has("2026-11-22")).toBe(false);
     });
   });
 });

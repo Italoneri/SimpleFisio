@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AgendaDaEquipe } from "@/components/AgendaDaEquipe";
 import { classesBotaoPequeno } from "@/components/Botao";
+import { lerMes } from "@/features/agenda/calendario";
 import { lerDia, lerVisao } from "@/features/agenda/periodo";
 import { requireStaff } from "@/features/auth/http";
 
@@ -12,6 +13,7 @@ export default async function PaginaAgendaAdmin({ searchParams }: PageProps<"/ad
   const parametros = await searchParams;
   const dia = lerDia(parametros.dia);
   const visao = lerVisao(parametros.visao);
+  const mesDoCalendario = lerMes(parametros.calendario);
 
   return (
     <>
@@ -29,7 +31,7 @@ export default async function PaginaAgendaAdmin({ searchParams }: PageProps<"/ad
 
       <p>Linhas em destaque: o paciente avisou que não vai poder ir. Ligue para remarcar ou cancele.</p>
 
-      <AgendaDaEquipe caminho="/admin/agenda" dia={dia} visao={visao} />
+      <AgendaDaEquipe caminho="/admin/agenda" dia={dia} visao={visao} mesDoCalendario={mesDoCalendario} />
     </>
   );
 }

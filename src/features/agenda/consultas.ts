@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { err, ok, type Result } from "@/lib/result";
 import type { Appointment, AppointmentStatus, PatientResponse } from "@/generated/prisma/client";
 import { horariosSuspensos } from "@/features/suspensao/bloqueio";
+import { contarPorDia } from "./calendario";
 import { expandirRecorrencia, resumoDaSerie, type Intervalo } from "./recorrencia";
 import { podeTransicionar, STATUS_ATIVOS } from "./status";
 
@@ -35,6 +36,8 @@ export type NovaSerie = {
 
 const DURACAO_PADRAO_MIN = 50;
 const LIMITE_DA_AGENDA = 500;
+/** Seis semanas de calendário; sobra folga mesmo com a clínica lotada. */
+const LIMITE_DO_CALENDARIO = 5000;
 const LIMITE_DO_PACIENTE = 100;
 
 const PROIBIDO = err<ErroAgenda>({ tipo: "proibido" });
@@ -461,6 +464,16 @@ export function agendaEntre(filtro: FiltroDaAgenda) {
 }
 
 export type ConsultaDaAgenda = Awaited<ReturnType<typeof agendaEntre>>[number];
+
+/** Quantas consultas não canceladas cada dia do período tem, para o calendário da agenda. */
+export async function consultasPorDia(filtro: FiltroDaAgenda): Promise<ReadonlyMap<string, number>> {
+  const consultas = await db.appointment.findMany({
+    where: { startsAt: { gte: filtro.inicio, lt: filtro.fim }, status: { not: "CANCELADA" } },
+    select: { startsAt: true },
+    take: LIMITE_DO_CALENDARIO,
+  });
+  return contarPorDia(consultas.map((consulta) => consulta.startsAt));
+}
 
 export function consultaComDetalhes(id: string) {
   return db.appointment.findUnique({ where: { id }, include: INCLUIR_NA_AGENDA });
