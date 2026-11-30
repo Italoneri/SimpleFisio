@@ -128,9 +128,23 @@ export function diasSuspensosNoHorario(
   horario: { hora: string; duracaoMin: number },
 ): ReadonlySet<string> {
   const candidatos = [...suspensoesPorDia(suspensoes).keys()].flatMap((dia) => [somarDias(dia, -1), dia]);
-  const suspenso = (dia: string): boolean => {
-    const consulta = intervaloNoDia(dia, horario.hora, horario.duracaoMin);
-    return suspensoes.some((suspensao) => sobrepoe(consulta, suspensao));
-  };
-  return new Set(candidatos.filter(suspenso));
+  return new Set(candidatos.filter((dia) => caiNaSuspensao(suspensoes, { dia, ...horario })));
+}
+
+function caiNaSuspensao(suspensoes: readonly Intervalo[], consulta: { dia: string; hora: string; duracaoMin: number }): boolean {
+  const intervalo = intervaloNoDia(consulta.dia, consulta.hora, consulta.duracaoMin);
+  return suspensoes.some((suspensao) => sobrepoe(intervalo, suspensao));
+}
+
+/** Como diasSuspensosNoHorario, mas os dias com horário próprio são olhados no horário deles. */
+export function diasSuspensosComHorarios(
+  suspensoes: readonly Intervalo[],
+  horario: { hora: string; duracaoMin: number; horaDoDia: ReadonlyMap<string, string> },
+): ReadonlySet<string> {
+  const { duracaoMin, horaDoDia } = horario;
+  const noHorarioGeral = [...diasSuspensosNoHorario(suspensoes, horario)].filter((dia) => !horaDoDia.has(dia));
+  const noHorarioProprio = [...horaDoDia]
+    .filter(([dia, hora]) => caiNaSuspensao(suspensoes, { dia, hora, duracaoMin }))
+    .map(([dia]) => dia);
+  return new Set([...noHorarioGeral, ...noHorarioProprio]);
 }

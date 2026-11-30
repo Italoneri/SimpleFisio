@@ -135,6 +135,12 @@ describe("resumoDeDatasAvulsas", () => {
 
     expect(resumo).toBe("em 2 de dezembro e 9 de dezembro, às 14h");
   });
+
+  it("dá a hora de cada data quando os horários variam", () => {
+    const resumo = resumoDeDatasAvulsas([new Date("2026-12-02T17:00:00Z"), new Date("2026-12-09T18:30:00Z")]);
+
+    expect(resumo).toBe("em 2 de dezembro às 14h e 9 de dezembro às 15h30");
+  });
 });
 
 describe("resumoDoAvisoDaSerie", () => {
@@ -156,6 +162,22 @@ describe("resumoDoAvisoDaSerie", () => {
 
     expect(resumo).toBe(
       "toda terça às 14h, de 1 de dezembro a 29 de dezembro, menos 8 de dezembro e 15 de dezembro, e também em 10 de dezembro",
+    );
+  });
+
+  it("cita as datas do padrão e as avulsas que ficaram em outro horário", () => {
+    const resumo = resumoDoAvisoDaSerie(
+      {
+        ...TERCAS,
+        marcadas: [as14h("01"), new Date("2026-12-08T12:00:00Z"), new Date("2026-12-10T13:00:00Z"), as14h("11"), as14h("15")],
+        suspensas: [],
+        desmarcadas: ["2026-12-22", "2026-12-29"],
+      },
+      AGORA,
+    );
+
+    expect(resumo).toBe(
+      "toda terça às 14h, de 1 de dezembro a 15 de dezembro, mas em 8 de dezembro às 9h, e também em 10 de dezembro às 10h e 11 de dezembro",
     );
   });
 

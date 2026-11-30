@@ -661,6 +661,32 @@ test.describe("painel do admin", () => {
     expect(naSemana + naSemanaSeguinte).toBe(6);
   });
 
+  test("marca uma das datas da repetição em outro horário", async ({ page }) => {
+    const dia = diaDaqui(1);
+    await entrarComoEquipe(page, "admin@teste.local");
+    await preencherConsulta(page, { paciente: "Antônia Pereira", dia, hora: "08:00" });
+    const horarios = page.getByRole("group", { name: "Horário de cada data" });
+    await expect(horarios).toHaveCount(0);
+
+    for (const diaDaSemana of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) {
+      await page.getByLabel(diaDaSemana, { exact: true }).check();
+    }
+    await page.getByLabel("Por quantas semanas").fill("1");
+    const campos = horarios.locator('input[type="time"]');
+    await expect(campos).toHaveCount(7);
+    await expect(campos.nth(1)).toHaveValue("08:00");
+    await campos.nth(1).fill("10:30");
+    await expect(horarios.getByText("(horário diferente)")).toHaveCount(1);
+    await esperarSemRolagemLateral(page);
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await page.waitForURL(/\/admin\/agenda\?dia=/);
+
+    await expect(linhaDe(page, "Antônia Pereira")).toContainText("8h");
+    await page.goto(`/admin/agenda?dia=${diaDaqui(2)}`);
+    await expect(linhaDe(page, "Antônia Pereira")).toContainText("10h30");
+  });
+
   test("remarca e depois cancela, com confirmação em página própria", async ({ page }) => {
     const dia = diaDaqui(2);
     const novoDia = diaDaqui(3);

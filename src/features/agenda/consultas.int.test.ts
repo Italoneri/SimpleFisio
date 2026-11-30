@@ -185,6 +185,33 @@ describe("agenda", () => {
       });
     });
 
+    it("marca as datas com horário próprio no horário delas e diz isso no aviso", async () => {
+      const resultado = await criarSerie(
+        c.admin,
+        {
+          patientId: c.pacienteId,
+          primeiroDia: "2026-11-17",
+          diasDaSemana: [2],
+          hora: "14:00",
+          semanas: 3,
+          extras: ["2026-11-26"],
+          horaDoDia: new Map([
+            ["2026-11-24", "09:00"],
+            ["2026-11-26", "10:30"],
+          ]),
+        },
+        AGORA,
+      );
+
+      expect(resultado).toMatchObject({ ok: true, value: { total: 4 } });
+      const inicios = (await db.appointment.findMany({ orderBy: { startsAt: "asc" } })).map((a) => a.startsAt);
+      expect(inicios).toEqual([h("17", "17:00"), h("24", "12:00"), h("26", "13:30"), new Date("2026-12-01T17:00:00Z")]);
+      expect(await db.reminder.findFirst()).toMatchObject({
+        summary:
+          "toda terça às 14h, de 17 de novembro a 1 de dezembro, mas em 24 de novembro às 9h, e também em 26 de novembro às 10h30",
+      });
+    });
+
     it("cria uma série só de datas avulsas, sem dia da semana", async () => {
       const resultado = await criarSerie(
         c.admin,

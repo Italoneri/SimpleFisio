@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { diasSuspensosNoHorario, situacaoNoCalendario } from "@/features/agenda/calendario";
+import { diasSuspensosComHorarios, situacaoNoCalendario } from "@/features/agenda/calendario";
 import { diasDoPadrao, diasEscolhidos, type Intervalo } from "@/features/agenda/recorrencia";
 import { CalendarioDaSerie } from "./CalendarioDaSerie";
 import { Campo } from "./Campo";
 import { EscolherPaciente } from "./EscolherPaciente";
+import { HorariosDasDatas } from "./HorariosDasDatas";
 
 type Paciente = { id: string; name: string };
 
@@ -44,6 +45,9 @@ function semanasDaPrevia(texto: string): number {
 const alternarNaLista = (lista: readonly string[], dia: string): string[] =>
   lista.includes(dia) ? lista.filter((item) => item !== dia) : [...lista, dia];
 
+/** Com uma data só, o campo Horário já basta. */
+const MINIMO_DE_DATAS_PARA_HORARIOS = 2;
+
 const quantasConsultas = (n: number): string =>
   n === 1 ? "1 consulta será marcada." : `${n} consultas serão marcadas.`;
 
@@ -75,6 +79,7 @@ export function CamposDaNovaConsulta({ pacientes, diaInicial, hoje, duracaoMin, 
   const [semanas, setSemanas] = useState(String(SEMANAS_PADRAO));
   const [desmarcadas, setDesmarcadas] = useState<string[]>([]);
   const [extras, setExtras] = useState<string[]>([]);
+  const [horasProprias, setHorasProprias] = useState<ReadonlyMap<string, string>>(new Map());
   const diasDaSemanaRef = useRef<HTMLDivElement>(null);
   const [remontagens, setRemontagens] = useState(0);
 
@@ -96,13 +101,29 @@ export function CamposDaNovaConsulta({ pacientes, diaInicial, hoje, duracaoMin, 
   const tiradas = desmarcadas.filter((umDia) => doPadrao.has(umDia));
   const avulsas = extras.filter((umDia) => !doPadrao.has(umDia));
   const escolhidos = diasEscolhidos({ padrao, desmarcadas: tiradas, extras: avulsas });
-  const suspensos = horaEscolhida ? diasSuspensosNoHorario(suspensoes, { hora, duracaoMin }) : new Set<string>();
+  const listaDeHorarios = escolhidos.length >= MINIMO_DE_DATAS_PARA_HORARIOS;
+  // Horário próprio de uma data que saiu da lista, ou igual ao geral, não muda nada.
+  const horaDoDia = new Map(
+    [...horasProprias].filter(([umDia, horaPropria]) => listaDeHorarios && escolhidos.includes(umDia) && horaPropria !== hora),
+  );
+  const suspensos = horaEscolhida
+    ? diasSuspensosComHorarios(suspensoes, { hora, duracaoMin, horaDoDia })
+    : new Set<string>();
   const puladas = escolhidos.filter((umDia) => suspensos.has(umDia)).length;
   const previa = { hoje, padrao: doPadrao, escolhidos: new Set(escolhidos), suspensos };
 
   function alternar(umDia: string): void {
     if (doPadrao.has(umDia)) setDesmarcadas(alternarNaLista(tiradas, umDia));
     else setExtras(alternarNaLista(avulsas, umDia));
+  }
+
+  function mudarHoraDoDia(umDia: string, horaPropria: string): void {
+    setHorasProprias((atuais) => {
+      const novas = new Map(atuais);
+      if (FORMATO_DE_HORA.test(horaPropria)) novas.set(umDia, horaPropria);
+      else novas.delete(umDia);
+      return novas;
+    });
   }
 
   function alternarDiaDaSemana(valor: number): void {
@@ -156,6 +177,16 @@ export function CamposDaNovaConsulta({ pacientes, diaInicial, hoje, duracaoMin, 
             onChange={(evento) => setSemanas(evento.target.value)}
           />
         </fieldset>
+
+        {listaDeHorarios ? (
+          <HorariosDasDatas
+            dias={escolhidos}
+            horaGeral={hora}
+            horaDoDia={horaDoDia}
+            suspensos={suspensos}
+            mudarHora={mudarHoraDoDia}
+          />
+        ) : null}
 
         {tiradas.map((umDia) => (
           <input key={umDia} type="hidden" name="desmarcadas" value={umDia} />

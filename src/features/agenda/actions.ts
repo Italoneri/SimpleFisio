@@ -61,6 +61,19 @@ function mensagemDoErro(erro: ErroAgenda): string {
 const MAX_DIAS_DO_CALENDARIO = 60;
 const diasDoCalendario = z.array(dia).max(MAX_DIAS_DO_CALENDARIO, "Datas demais no calendário. Use a repetição semanal.");
 
+/** Até 26 semanas com todos os dias marcados, mais os avulsos do calendário. */
+const MAX_HORARIOS_PROPRIOS = 26 * 7 + MAX_DIAS_DO_CALENDARIO;
+const FORMATO_DE_HORARIO_PROPRIO = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "2026-12-04T09:00" → ["2026-12-04", "09:00"]: o horário de uma data que foge do horário geral. */
+const horarioProprio = z
+  .string()
+  .regex(FORMATO_DE_HORARIO_PROPRIO, "Horário de uma das datas inválido. Confira a lista de horários.")
+  .transform((texto) => {
+    const [diaDoHorario, horaDoHorario] = texto.split("T");
+    return [diaDoHorario, horaDoHorario] as const;
+  });
+
 const esquemaAgendar = z.object({
   patientId: z.string().min(1, "Escolha o paciente na lista.").max(40),
   dia,
@@ -69,6 +82,10 @@ const esquemaAgendar = z.object({
   semanas: z.coerce.number().int().min(1, "Informe por quantas semanas repetir.").max(26, "No máximo 26 semanas."),
   desmarcadas: diasDoCalendario,
   extras: diasDoCalendario,
+  horaDoDia: z
+    .array(horarioProprio)
+    .max(MAX_HORARIOS_PROPRIOS)
+    .transform((pares) => new Map(pares)),
 });
 
 type Agendamento = z.infer<typeof esquemaAgendar>;
@@ -94,13 +111,17 @@ export async function agendarAction(_anterior: EstadoFormulario, formData: FormD
     semanas: texto(formData, "semanas") || "1",
     desmarcadas: textos(formData, "desmarcadas"),
     extras: textos(formData, "extras"),
+    horaDoDia: textos(formData, "horaDoDia"),
   });
   if (!dados.success) return { erro: primeiroErro(dados.error) };
 
   const agendamento = dados.data;
   const diaUnico = diaDaConsultaUnica(agendamento);
   const resultado = diaUnico
-    ? await criarConsulta(session, { patientId: agendamento.patientId, startsAt: deLocalParaUtc(diaUnico, agendamento.hora) })
+    ? await criarConsulta(session, {
+        patientId: agendamento.patientId,
+        startsAt: deLocalParaUtc(diaUnico, agendamento.horaDoDia.get(diaUnico) ?? agendamento.hora),
+      })
     : await criarSerie(session, { ...agendamento, primeiroDia: agendamento.dia });
   if (!resultado.ok) return { erro: mensagemDoErro(resultado.error) };
 

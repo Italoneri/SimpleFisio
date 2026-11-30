@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   contarPorDia,
+  diasSuspensosComHorarios,
   diasSuspensosNoHorario,
   lerMes,
   ocupacaoDoDia,
@@ -132,6 +133,18 @@ describe("diasSuspensosNoHorario", () => {
       "2026-12-02",
       "2026-12-03",
     ]);
+  });
+});
+
+describe("diasSuspensosComHorarios", () => {
+  it.each([
+    ["tira o dia que saiu da suspensão no horário próprio", "09:00", [["2026-12-03", "14:00"]], []],
+    ["põe o dia que entrou na suspensão no horário próprio", "14:00", [["2026-12-03", "09:00"]], ["2026-12-03"]],
+    ["mantém o horário geral nos outros dias", "09:00", [["2026-12-04", "14:00"]], ["2026-12-03"]],
+  ] as const)("%s", (_caso, hora, proprios, esperado) => {
+    const horaDoDia = new Map<string, string>(proprios);
+
+    expect([...diasSuspensosComHorarios([MANHA_3_DEZ], { hora, duracaoMin: 50, horaDoDia })]).toEqual(esperado);
   });
 });
 

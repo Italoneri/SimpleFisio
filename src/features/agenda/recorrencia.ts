@@ -1,4 +1,14 @@
-import { deLocalParaUtc, diaDaSemana, diaLocal, formatDiaEMes, formatHora, somarDias, somarMinutos } from "@/lib/datas";
+import {
+  deLocalParaUtc,
+  diaDaSemana,
+  diaLocal,
+  formatDiaEHora,
+  formatDiaEMes,
+  formatHora,
+  horaLocal,
+  somarDias,
+  somarMinutos,
+} from "@/lib/datas";
 
 export type Intervalo = { startsAt: Date; endsAt: Date };
 
@@ -75,9 +85,19 @@ export type ResumoDaSerie = {
   ultima: Date;
   /** Datas do padrão que ficaram de fora: atendimento suspenso ou tiradas pela recepção. */
   puladas?: Date[];
+  /** Datas do padrão marcadas num horário diferente do da série. */
+  emOutroHorario?: Date[];
   /** Datas avulsas, fora do padrão semanal. */
   extras?: Date[];
 };
+
+const mesmaHora = (a: Date, b: Date): boolean => formatHora(a) === formatHora(b);
+
+/** "10 de dezembro", ou "10 de dezembro às 9h" quando o horário não é o da série. */
+const dataNoHorarioDe =
+  (referencia: Date) =>
+  (data: Date): string =>
+    mesmaHora(data, referencia) ? formatDiaEMes(data) : formatDiaEHora(data);
 
 /** ", menos 2 de dezembro": só as que caem dentro do período, senão o paciente estranharia a data. */
 function menos(serie: ResumoDaSerie): string {
@@ -85,23 +105,34 @@ function menos(serie: ResumoDaSerie): string {
   return dentro.length > 0 ? `, menos ${listarDatas(dentro)}` : "";
 }
 
-/** ", e também em 10 de dezembro". */
+/** ", mas em 4 de dezembro às 9h". */
+function masEm(serie: ResumoDaSerie): string {
+  const mudadas = serie.emOutroHorario ?? [];
+  return mudadas.length > 0 ? `, mas em ${listar(mudadas.map(formatDiaEHora))}` : "";
+}
+
+/** ", e também em 10 de dezembro" (com a hora, se não for a da série). */
 function eTambem(serie: ResumoDaSerie): string {
   const extras = serie.extras ?? [];
-  return extras.length > 0 ? `, e também em ${listarDatas(extras)}` : "";
+  return extras.length > 0 ? `, e também em ${listar(extras.map(dataNoHorarioDe(serie.primeira)))}` : "";
 }
 
 /** Texto do aviso de série. Não cita profissional nem tratamento (mínimo de dados). */
 export function resumoDaSerie(serie: ResumoDaSerie): string {
   const dias = listarDias(serie.diasDaSemana);
   const periodo = `de ${formatDiaEMes(serie.primeira)} a ${formatDiaEMes(serie.ultima)}`;
-  return `toda ${dias} às ${formatHora(serie.primeira)}, ${periodo}${menos(serie)}${eTambem(serie)}`;
+  return `toda ${dias} às ${formatHora(serie.primeira)}, ${periodo}${menos(serie)}${masEm(serie)}${eTambem(serie)}`;
 }
 
-/** Texto do aviso quando as datas não seguem um padrão semanal: "em 2 de dezembro e 9 de dezembro, às 14h". */
+/**
+ * Texto do aviso quando as datas não seguem um padrão semanal: "em 2 de dezembro e 9 de dezembro, às 14h",
+ * ou "em 2 de dezembro às 14h e 9 de dezembro às 15h" quando os horários variam.
+ */
 export function resumoDeDatasAvulsas(datas: readonly Date[]): string {
   const primeira = datas.at(0);
-  return primeira ? `em ${listarDatas(datas)}, às ${formatHora(primeira)}` : "";
+  if (!primeira) return "";
+  if (datas.every((data) => mesmaHora(data, primeira))) return `em ${listarDatas(datas)}, às ${formatHora(primeira)}`;
+  return `em ${listar(datas.map(formatDiaEHora))}`;
 }
 
 export type SerieMarcada = {
@@ -123,7 +154,9 @@ const porInicio = (a: Date, b: Date): number => a.getTime() - b.getTime();
 export function resumoDoAvisoDaSerie(serie: SerieMarcada, agora: Date): string | null {
   const futuras = serie.marcadas.filter((inicio) => inicio > agora);
   const padrao = new Set(serie.diasDaSemana.length > 0 ? diasDaRecorrencia(serie) : []);
-  const doPadrao = futuras.filter((inicio) => padrao.has(diaLocal(inicio)));
+  const ehDoPadrao = (inicio: Date): boolean => padrao.has(diaLocal(inicio));
+  const noHorarioDaSerie = (inicio: Date): boolean => horaLocal(inicio) === serie.hora;
+  const doPadrao = futuras.filter((inicio) => ehDoPadrao(inicio) && noHorarioDaSerie(inicio));
   const primeira = doPadrao.at(0);
   const ultima = doPadrao.at(-1);
   if (!primeira || !ultima) return futuras.length > 0 ? resumoDeDatasAvulsas(futuras) : null;
@@ -134,6 +167,7 @@ export function resumoDoAvisoDaSerie(serie: SerieMarcada, agora: Date): string |
     primeira,
     ultima,
     puladas: [...serie.suspensas, ...desmarcadas].sort(porInicio),
-    extras: futuras.filter((inicio) => !padrao.has(diaLocal(inicio))),
+    emOutroHorario: futuras.filter((inicio) => ehDoPadrao(inicio) && !noHorarioDaSerie(inicio)),
+    extras: futuras.filter((inicio) => !ehDoPadrao(inicio)),
   });
 }

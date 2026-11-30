@@ -45,6 +45,8 @@ export type NovaSerie = {
   desmarcadas?: string[];
   /** Dias fora do padrão acrescentados no calendário (AAAA-MM-DD). */
   extras?: string[];
+  /** Horário próprio (HH:mm) de cada dia que não segue o horário da série. */
+  horaDoDia?: ReadonlyMap<string, string>;
 };
 
 /** Dias em que a série vai cair: o padrão semanal, menos os tirados, mais os avulsos. */
@@ -205,7 +207,8 @@ export async function criarSerie(
   if (!(await pacienteAtivo(input.patientId))) return err({ tipo: "dados_invalidos" });
 
   const duracaoMin = await duracaoPadrao();
-  const intervalos = diasDaSerie(input).map((dia) => intervaloNoDia(dia, input.hora, duracaoMin));
+  const horaNoDia = (dia: string): string => input.horaDoDia?.get(dia) ?? input.hora;
+  const intervalos = diasDaSerie(input).map((dia) => intervaloNoDia(dia, horaNoDia(dia), duracaoMin));
   if (intervalos.length === 0) return err({ tipo: "sem_datas" });
 
   return comBloqueioDeConflito(input.patientId, intervalos, () =>
