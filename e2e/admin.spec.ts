@@ -139,6 +139,22 @@ test.describe("painel do admin", () => {
     await page.waitForURL("**/admin/pacientes");
   });
 
+  test("Voltar para a agenda fica no topo da nova consulta", async ({ page }) => {
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/agenda/nova");
+    const voltar = page.getByRole("link", { name: "Voltar para a agenda" });
+    await expect(voltar).toBeInViewport();
+    const [topoDoVoltar, topoDoFormulario] = await Promise.all([
+      voltar.evaluate((e) => e.getBoundingClientRect().top),
+      page.locator("main form").evaluate((e) => e.getBoundingClientRect().top),
+    ]);
+    expect(topoDoVoltar).toBeLessThan(topoDoFormulario);
+    await expect(page.getByLabel("Domingo", { exact: true })).toBeVisible();
+
+    await voltar.click();
+    await page.waitForURL("**/admin/agenda?dia=*");
+  });
+
   test("Novo responsável some na terceira linha", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto("/admin/pacientes/novo");

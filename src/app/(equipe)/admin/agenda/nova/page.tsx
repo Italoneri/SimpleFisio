@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { BotaoLink } from "@/components/Botao";
 import { CamposDaNovaConsulta } from "@/components/CamposDaNovaConsulta";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { agendarAction } from "@/features/agenda/actions";
@@ -34,7 +34,17 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
 
   return (
     <div className="flex max-w-5xl flex-col gap-5">
-      <h1 className="text-2xl font-bold">Nova consulta</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Nova consulta</h1>
+        <div className="ml-auto">
+          <BotaoLink href={`/admin/agenda?dia=${dia}`} variante="secundario">
+            <span aria-hidden="true" className="mr-2">
+              ←
+            </span>
+            Voltar para a agenda
+          </BotaoLink>
+        </div>
+      </div>
       <p>Cada consulta dura {clinica.defaultDurationMinutes} minutos (ajuste em Configurações).</p>
 
       <FormularioDeAcao
@@ -51,10 +61,6 @@ export default async function PaginaNovaConsulta({ searchParams }: PageProps<"/a
           suspensoes={suspensoes}
         />
       </FormularioDeAcao>
-
-      <Link href={`/admin/agenda?dia=${dia}`} className="font-bold text-primaria-forte underline inline-flex min-h-11 items-center">
-        Voltar para a agenda sem agendar
-      </Link>
     </div>
   );
 }

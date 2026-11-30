@@ -25,6 +25,7 @@ const DIAS_DA_SEMANA = [
   { valor: 4, rotulo: "Quinta" },
   { valor: 5, rotulo: "Sexta" },
   { valor: 6, rotulo: "Sábado" },
+  { valor: 0, rotulo: "Domingo" },
 ];
 
 const MIN_SEMANAS = 1;
