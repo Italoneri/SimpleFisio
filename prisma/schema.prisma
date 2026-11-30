@@ -1,6 +1,8 @@
 // Modelo de dados do SimpleFisio.
 // Do paciente guardamos APENAS nome e telefone, e dos responsáveis dele também só nome e telefone
 // (RNF01). Não adicione campos pessoais aqui.
+// As avaliações (`AppointmentFeedback`) são o único conteúdo escrito pela pessoa: o comentário é apagado
+// depois de 12 meses e ao anonimizar.
 
 generator client {
   provider = "prisma-client"
@@ -54,6 +56,20 @@ enum ReminderStatus {
   IGNORADO
 }
 
+enum FeedbackTopic {
+  HORARIO_E_ESPERA
+  ATENDIMENTO
+  RECEPCAO
+  ORIENTACOES
+  ACESSO
+  OUTRO
+}
+
+enum FeedbackRespondent {
+  PACIENTE
+  RESPONSAVEL
+}
+
 /// Equipe da clínica (recepção).
 model User {
   id               String   @id @default(cuid())
@@ -67,12 +83,13 @@ model User {
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
 
   sessions            Session[]
-  createdAppointments Appointment[]       @relation("CreatedAppointments")
+  createdAppointments Appointment[]         @relation("CreatedAppointments")
   createdSeries       AppointmentSeries[]
   auditLogs           AuditLog[]
-  createdSuspensions  ServiceSuspension[] @relation("CreatedSuspensions")
-  reopenedSuspensions ServiceSuspension[] @relation("ReopenedSuspensions")
-  calledReminders     Reminder[]          @relation("CalledReminders")
+  createdSuspensions  ServiceSuspension[]   @relation("CreatedSuspensions")
+  reopenedSuspensions ServiceSuspension[]   @relation("ReopenedSuspensions")
+  calledReminders     Reminder[]            @relation("CalledReminders")
+  calledFeedbacks     AppointmentFeedback[] @relation("CalledFeedbacks")
 }
 
 model Patient {
@@ -90,6 +107,7 @@ model Patient {
   pushSubscriptions PushSubscription[]
   reminders         Reminder[]
   guardians         PatientGuardian[]
+  feedbacks         AppointmentFeedback[]
 
   @@index([phone])
 }
@@ -105,7 +123,8 @@ model PatientGuardian {
   phone     String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient   Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  feedbacks AppointmentFeedback[]
 
   @@unique([patientId, phone])
   @@index([phone])
@@ -146,11 +165,12 @@ model Appointment {
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
-  patient    Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  series     AppointmentSeries? @relation(fields: [seriesId], references: [id])
-  suspension ServiceSuspension? @relation(fields: [suspensionId], references: [id], onDelete: SetNull)
-  createdBy  User               @relation("CreatedAppointments", fields: [createdById], references: [id])
+  patient    Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  series     AppointmentSeries?    @relation(fields: [seriesId], references: [id])
+  suspension ServiceSuspension?    @relation(fields: [suspensionId], references: [id], onDelete: SetNull)
+  createdBy  User                  @relation("CreatedAppointments", fields: [createdById], references: [id])
   reminders  Reminder[]
+  feedbacks  AppointmentFeedback[]
 
   @@index([patientId, startsAt])
   @@index([suspensionId])
@@ -306,4 +326,40 @@ model RateLimitEvent {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([keyHash, createdAt])
+}
+
+/// Avaliação de uma consulta por uma pessoa: o paciente ou um dos responsáveis.
+/// Uma por pessoa e por consulta. `rating` nulo quer dizer "Não quero avaliar".
+model AppointmentFeedback {
+  id              String             @id @default(cuid())
+  appointmentId   String
+  /// Repetido da consulta para as buscas por paciente (frequência, LGPD).
+  patientId       String
+  respondent      FeedbackRespondent
+  /// "paciente" ou o id do PatientGuardian. Garante uma avaliação por pessoa mesmo depois que o
+  /// responsável for removido (guardianId vira nulo, a chave fica).
+  respondentKey   String
+  guardianId      String?
+  /// 1 a 5 (CHECK na migration). Nulo = dispensou.
+  rating          Int?
+  topics          FeedbackTopic[]
+  /// Até 500 caracteres. Apagado depois de MESES_DO_COMENTARIO e ao anonimizar.
+  comment         String?            @db.VarChar(500)
+  wantsContact    Boolean            @default(false)
+  /// Quando a pessoa mandou "Quer contar mais?" (ou nulo, se não mandou).
+  detailsAt       DateTime?          @db.Timestamptz(3)
+  commentErasedAt DateTime?          @db.Timestamptz(3)
+  calledAt        DateTime?          @db.Timestamptz(3)
+  calledById      String?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+
+  appointment Appointment      @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patient     Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  guardian    PatientGuardian? @relation(fields: [guardianId], references: [id], onDelete: SetNull)
+  calledBy    User?            @relation("CalledFeedbacks", fields: [calledById], references: [id], onDelete: SetNull)
+
+  @@unique([appointmentId, respondentKey])
+  @@index([patientId, respondentKey, createdAt])
+  @@index([createdAt])
+  @@index([wantsContact, calledAt])
 }

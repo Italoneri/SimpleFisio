@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { PatientSession } from "@/features/auth/sessao";
+import type { AppointmentStatus, PatientResponse } from "@/generated/prisma/client";
+import { somarMinutos } from "@/lib/datas";
+import { db } from "@/lib/db";
+import { criarAdmin, criarConfiguracoes, criarPaciente, resetDb } from "@/test/db";
+import { avaliacaoParaDetalhar, avaliacaoPendente, contarMais, darNota, type Detalhes } from "./avaliacoes";
+
+const AGORA = new Date("2026-12-03T18:00:00Z"); // quinta, 15h em São Paulo
+const MAIS_NADA: Detalhes = { temas: [], comentario: "", querContato: false };
+
+const sessao = (patientId: string, verifiedPhone: string): PatientSession => ({
+  kind: "PATIENT",
+  sessionId: "s",
+  patientId,
+  verifiedPhone,
+});
+
+describe("avaliação da consulta", () => {
+  let adminId: string;
+  let mariaId: string;
+  let anaId: string;
+  let betoId: string;
+  let consultaId: string;
+  let maria: PatientSession;
+  let ana: PatientSession;
+
+  async function criarConsultaDe(
+    patientId: string,
+    terminouHa: { minutos: number },
+    extra: { status?: AppointmentStatus; patientResponse?: PatientResponse } = {},
+  ): Promise<string> {
+    const endsAt = somarMinutos(AGORA, -terminouHa.minutos);
+    const consulta = await db.appointment.create({
+      data: { patientId, startsAt: somarMinutos(endsAt, -50), endsAt, createdById: adminId, ...extra },
+      select: { id: true },
+    });
+    return consulta.id;
+  }
+
+  beforeEach(async () => {
+    await resetDb();
+    await criarConfiguracoes();
+    adminId = (await criarAdmin()).id;
+    mariaId = (await criarPaciente("Maria das Dores", "+5562900000001")).id;
+    anaId = (await db.patientGuardian.create({ data: { patientId: mariaId, name: "Ana", phone: "+5562900000031" } })).id;
+    betoId = (await db.patientGuardian.create({ data: { patientId: mariaId, name: "Beto", phone: "+5562900000032" } })).id;
+    consultaId = await criarConsultaDe(mariaId, { minutos: 60 });
+    maria = sessao(mariaId, "+5562900000001");
+    ana = sessao(mariaId, "+5562900000031");
+  });
+
+  const linhas = () => db.appointmentFeedback.findMany({ orderBy: { createdAt: "asc" } });
+
+  it("criaUmaLinhaPorPessoa", async () => {
+    const beto = sessao(mariaId, "+5562900000032");
+    expect(await darNota(maria, consultaId, 5, AGORA)).toEqual({ ok: true, value: "gravada" });
+    expect(await darNota(ana, consultaId, 4, AGORA)).toEqual({ ok: true, value: "gravada" });
+    expect(await darNota(beto, consultaId, 3, AGORA)).toEqual({ ok: true, value: "gravada" });
+    expect(await darNota(ana, consultaId, 1, AGORA)).toEqual({ ok: true, value: "ja_respondida" });
+
+    const gravadas = await linhas();
+    expect(gravadas.map((l) => [l.respondentKey, l.rating])).toEqual([
+      ["paciente", 5],
+      [anaId, 4],
+      [betoId, 3],
+    ]);
+  });
+
+  it("gravaUmaVezEmNotasSimultaneas", async () => {
+    const resultados = await Promise.all([darNota(ana, consultaId, 4, AGORA), darNota(ana, consultaId, 2, AGORA)]);
+    expect(resultados.every((r) => r.ok)).toBe(true);
+    expect(await db.appointmentFeedback.count()).toBe(1);
+  });
+
+  it("recusaConsultaQueNaoPodeSerAvaliada", async () => {
+    const outra = (await criarPaciente("Outra", "+5562900000002")).id;
+    const casos: [string, string][] = [
+      ["de outro paciente", await criarConsultaDe(outra, { minutos: 60 })],
+      ["terminou há 8 dias", await criarConsultaDe(mariaId, { minutos: 8 * 24 * 60 })],
+      ["faltou", await criarConsultaDe(mariaId, { minutos: 180 }, { status: "FALTOU" })],
+      ["não vai", await criarConsultaDe(mariaId, { minutos: 300 }, { patientResponse: "NAO_VAI" })],
+      ["ainda não terminou", await criarConsultaDe(mariaId, { minutos: -60 })],
+    ];
+    for (const [, id] of casos) {
+      expect(await darNota(maria, id, 5, AGORA)).toEqual({ ok: false, error: "nao_pode_avaliar" });
+    }
+    expect(await db.appointmentFeedback.count()).toBe(0);
+  });
+
+  it("recusaResponsavelRemovido", async () => {
+    await db.patientGuardian.delete({ where: { id: anaId } });
+    expect(await darNota(ana, consultaId, 5, AGORA)).toEqual({ ok: false, error: "nao_pode_avaliar" });
+  });
+
+  it("dispensaGravaNotaNula", async () => {
+    expect(await darNota(maria, consultaId, null, AGORA)).toEqual({ ok: true, value: "gravada" });
+    expect((await linhas())[0]?.rating).toBeNull();
+    expect(await avaliacaoPendente(maria, AGORA)).toBeNull();
+  });
+
+  it("avaliacaoPendentePorPessoa", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    expect(await avaliacaoPendente(maria, AGORA)).toBeNull();
+    expect((await avaliacaoPendente(ana, AGORA))?.appointmentId).toBe(consultaId);
+  });
+
+  it("contarMaisSoDepoisDaNotaEUmaVez", async () => {
+    const detalhes: Detalhes = { temas: ["ATENDIMENTO", "RECEPCAO"], comentario: "  Gostei  ", querContato: true };
+    expect(await contarMais(maria, consultaId, detalhes, AGORA)).toEqual({ ok: false, error: "nao_pode_detalhar" });
+
+    await darNota(maria, consultaId, 5, AGORA);
+    expect(await contarMais(maria, consultaId, detalhes, AGORA)).toEqual({ ok: true, value: "gravados" });
+    const [linha] = await linhas();
+    expect(linha).toMatchObject({
+      topics: ["ATENDIMENTO", "RECEPCAO"],
+      comment: "Gostei",
+      wantsContact: true,
+      detailsAt: AGORA,
+    });
+    expect(await contarMais(maria, consultaId, detalhes, AGORA)).toEqual({ ok: false, error: "nao_pode_detalhar" });
+
+    await darNota(ana, consultaId, null, AGORA);
+    expect(await contarMais(ana, consultaId, detalhes, AGORA)).toEqual({ ok: false, error: "nao_pode_detalhar" });
+  });
+
+  it("recusaComentarioLongo", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    const longo = { ...MAIS_NADA, comentario: "a".repeat(501) };
+    expect(await contarMais(maria, consultaId, longo, AGORA)).toEqual({ ok: false, error: "comentario_longo" });
+
+    const comQuebras = { ...MAIS_NADA, comentario: "a\r\n".repeat(249).concat("ab") };
+    expect(await contarMais(maria, consultaId, comQuebras, AGORA)).toEqual({ ok: true, value: "gravados" });
+  });
+
+  it("gravaDetalhesUmaVezEmEnviosSimultaneos", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    const [a, b] = await Promise.all([
+      contarMais(maria, consultaId, { ...MAIS_NADA, comentario: "primeiro" }, AGORA),
+      contarMais(maria, consultaId, { ...MAIS_NADA, comentario: "segundo" }, AGORA),
+    ]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    const vencedor = a.ok ? "primeiro" : "segundo";
+    expect((await linhas())[0]?.comment).toBe(vencedor);
+    expect(a.ok ? b : a).toEqual({ ok: false, error: "nao_pode_detalhar" });
+  });
+
+  it("detalhesVaziosNaoGravam", async () => {
+    await darNota(maria, consultaId, 5, AGORA);
+    const vazio = { temas: [], comentario: "   ", querContato: false };
+    expect(await contarMais(maria, consultaId, vazio, AGORA)).toEqual({ ok: true, value: "vazio" });
+    const [linha] = await linhas();
+    expect(linha?.detailsAt).toBeNull();
+    expect(linha?.comment).toBeNull();
+    expect(await avaliacaoParaDetalhar(maria, consultaId)).not.toBeNull();
+  });
+});

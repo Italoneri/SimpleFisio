@@ -9,6 +9,7 @@ const TABELAS = [
   "OtpChallenge",
   "RateLimitEvent",
   "AuditLog",
+  "AppointmentFeedback",
   "Appointment",
   "AppointmentSeries",
   "PatientGuardian",
