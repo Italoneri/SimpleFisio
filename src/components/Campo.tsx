@@ -76,7 +76,7 @@ export function MensagemFormulario({ erro, aviso }: { erro?: string; aviso?: str
   }
   if (aviso) {
     return (
-      <p role="status" className="rounded-lg border-2 border-primaria-forte bg-primaria-clara px-4 py-3 text-lg font-semibold text-primaria-forte">
+      <p role="status" className="whitespace-pre-line rounded-lg border-2 border-primaria-forte bg-primaria-clara px-4 py-3 text-lg font-semibold text-primaria-forte">
         {aviso}
       </p>
     );

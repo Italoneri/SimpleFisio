@@ -58,8 +58,11 @@ const ERRO_DE_PACIENTE: Record<ErroDePaciente, string> = { ...ERRO_DE_RESPONSAVE
 
 // No iPhone, o aplicativo instalado não divide o login com o Safari, e o código é de uso único:
 // quem entra pelo Safari e só depois instala precisaria de um código novo.
-const ROTEIRO_DA_RECEPCAO =
-  "1) Peça para o paciente instalar o aplicativo na tela inicial. 2) Peça para abrir o aplicativo pelo ícone. 3) Só então digitar o celular e o código.";
+const ROTEIRO_DA_RECEPCAO = [
+  "1) Peça para o paciente instalar o aplicativo na tela inicial.",
+  "2) Peça para abrir o aplicativo pelo ícone.",
+  "3) Só então digitar o celular e o código.",
+] as const;
 
 const legivel = (code: string): string => `${code.slice(0, 3)} ${code.slice(3)}`;
 
@@ -76,21 +79,20 @@ function fraseDoSeparado({ nome, codigo, sessoesEncerradas }: CodigoSeparado): F
 
 /**
  * A recepção só vê os códigos aqui, uma vez. Depois disso, só gerando outros. Os códigos de uma
- * vez vencem no mesmo instante: uma validade só, no singular ou no plural.
+ * vez vencem no mesmo instante: uma validade só. Uma linha por código e uma por passo do roteiro;
+ * com um código só, a validade vai na mesma linha dele.
  */
 function avisoDosCodigos(frases: readonly Frase[], depoisDaValidade = ""): string {
-  const [primeira] = frases;
+  const [primeira, ...demais] = frases;
   if (!primeira) return "";
-  const varios = frases.length > 1;
-  return [
-    ...frases.map((f) => f.texto),
-    `${varios ? "Valem" : "Vale"} até ${formatDiaEHora(primeira.codigo.expiresAt)}.`,
-    depoisDaValidade,
-    varios ? "Anote agora: eles não aparecem de novo." : "Anote agora: ele não aparece de novo.",
-    ROTEIRO_DA_RECEPCAO,
-  ]
-    .filter((parte) => parte !== "")
-    .join(" ");
+  const validade = formatDiaEHora(primeira.codigo.expiresAt);
+  const linhasDosCodigos =
+    demais.length === 0
+      ? [`${primeira.texto} Vale até ${validade}.`]
+      : [...frases.map((f) => f.texto), `Valem até ${validade}.`];
+  return [...linhasDosCodigos, depoisDaValidade, ...ROTEIRO_DA_RECEPCAO]
+    .filter((linha) => linha !== "")
+    .join("\n");
 }
 
 const avisoDoCodigo = (codigo: CodigoEmitido): string => avisoDosCodigos([frase("Código de entrada", codigo)]);

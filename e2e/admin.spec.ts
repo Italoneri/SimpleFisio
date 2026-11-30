@@ -281,7 +281,7 @@ test.describe("painel do admin", () => {
     await expect(page.getByRole("status")).toContainText("agora acompanha este paciente");
     // O número já alcança Maria e José: recebe um código só dele, e não o dos responsáveis.
     await expect(page.getByRole("status")).not.toContainText("Novo código dos responsáveis");
-    await expect(page.getByRole("status")).toContainText("Anote agora: ele não aparece de novo.");
+    await expect(page.getByRole("status")).toContainText("Vale até");
     const codigo = await codigoDoAviso(page, "Maria das Dores Silva tem outro cadastro na clínica e usa um código só dele(a)");
     await esperarSemViolacoesDeAcessibilidade(page);
 
@@ -377,7 +377,7 @@ test.describe("painel do admin", () => {
     await entrarComoEquipe(page, "admin@teste.local");
     await page.goto(`/admin/pacientes/${cenario.antoniaId}`);
     await page.getByRole("button", { name: "Gerar novo código do paciente" }).click();
-    await expect(page.getByRole("status")).toContainText("Anote agora");
+    await expect(page.getByRole("status")).toContainText("Código de entrada");
     const certo = await codigoDoAviso(page, "Código de entrada");
     const errado = certo === "000000" ? "111111" : "000000";
 
@@ -404,8 +404,17 @@ test.describe("painel do admin", () => {
 
     await secao.getByRole("button", { name: "Gerar novo código do paciente" }).click();
 
-    await expect(secao.getByRole("status")).toContainText("Anote agora");
+    const aviso = secao.getByRole("status");
+    await expect(aviso).toContainText("Código de entrada");
     expect(await codigoDoAviso(page, "Código de entrada")).toHaveLength(6);
+    const linhas = (await aviso.innerText()).split("\n").map((linha) => linha.trim());
+    expect(linhas[0]).toMatch(/^Código de entrada: \d{3} \d{3}\. Vale até .+\.$/);
+    expect(linhas.slice(1)).toEqual([
+      "1) Peça para o paciente instalar o aplicativo na tela inicial.",
+      "2) Peça para abrir o aplicativo pelo ícone.",
+      "3) Só então digitar o celular e o código.",
+    ]);
+    await expect(aviso).not.toContainText("Anote agora");
     await expect(secao).toContainText("Há um código ativo, válido até");
     await esperarSemViolacoesDeAcessibilidade(page);
   });
