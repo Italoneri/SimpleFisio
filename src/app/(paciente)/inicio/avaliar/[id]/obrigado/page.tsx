@@ -19,6 +19,9 @@ export default async function PaginaObrigado({ params }: PageProps<"/inicio/aval
       <p className="text-xl">A clínica vai ler o que você respondeu.</p>
       {resposta.wantsContact ? <p className="text-xl font-bold">A recepção vai ligar para você.</p> : null}
       <BotaoLink href="/inicio">Voltar para o início</BotaoLink>
+      <BotaoLink href="/historico" variante="secundario">
+        Ver histórico
+      </BotaoLink>
     </CascaPaciente>
   );
 }

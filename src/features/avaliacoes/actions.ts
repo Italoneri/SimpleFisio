@@ -6,9 +6,10 @@ import { z } from "zod";
 import { requirePatient, requireStaff } from "@/features/auth/http";
 import { FeedbackTopic } from "@/generated/prisma/client";
 import { texto, textos, type EstadoFormulario } from "@/lib/formulario";
-import { contarMais, darNota } from "./avaliacoes";
+import type { PatientSession } from "@/features/auth/sessao";
+import { contarMais, darNota, refazerNota } from "./avaliacoes";
 import { registrarLigacaoDaAvaliacao } from "./recepcao";
-import { LIMITE_DO_COMENTARIO } from "./regras";
+import { LIMITE_DO_COMENTARIO, type Nota } from "./regras";
 
 const id = z.string().min(1).max(40);
 const nota = z.coerce.number().pipe(z.literal([1, 2, 3, 4, 5]));
@@ -17,6 +18,14 @@ const esquemaDetalhes = z.object({ id, temas: z.array(z.enum(FeedbackTopic)).max
 
 const ERRO_DO_COMENTARIO_LONGO = `O texto pode ter até ${LIMITE_DO_COMENTARIO} letras. Apague um pouco e envie de novo.`;
 
+/** "Enviar de novo" pelo Histórico: troca a resposta e sempre termina em redirect. */
+async function refazer(session: PatientSession, appointmentId: string, escolhida: Nota | "dispensar"): Promise<never> {
+  const nota = escolhida === "dispensar" ? null : escolhida;
+  const resultado = await refazerNota(session, appointmentId, nota);
+  if (!resultado.ok) redirect("/historico");
+  redirect(nota === null ? "/historico?avaliacao=refeita" : `/inicio/avaliar/${appointmentId}/mais`);
+}
+
 /** Nota de 1 a 5, ou "Não quero avaliar". Funciona sem JavaScript: é um envio de formulário comum. */
 export async function darNotaAction(formData: FormData): Promise<void> {
   const session = await requirePatient();
@@ -24,6 +33,7 @@ export async function darNotaAction(formData: FormData): Promise<void> {
   if (!dados.success) redirect("/inicio");
 
   const { id: appointmentId, nota: escolhida } = dados.data;
+  if (formData.get("refazer") === "sim") await refazer(session, appointmentId, escolhida);
   if (escolhida === "dispensar") {
     const dispensada = await darNota(session, appointmentId, null);
     redirect(dispensada.ok ? "/inicio?avaliacao=dispensada" : "/inicio");

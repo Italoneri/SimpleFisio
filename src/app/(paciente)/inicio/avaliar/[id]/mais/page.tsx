@@ -7,11 +7,16 @@ import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requirePatient } from "@/features/auth/http";
 import { contarMaisAction } from "@/features/avaliacoes/actions";
 import { avaliacaoParaDetalhar } from "@/features/avaliacoes/avaliacoes";
-import { LIMITE_DO_COMENTARIO, ROTULO_DO_TEMA, TEMAS } from "@/features/avaliacoes/regras";
+import { LIMITE_DO_COMENTARIO, ROTULO_DO_TEMA, TEMAS, ehNotaBaixa } from "@/features/avaliacoes/regras";
 import { idDaRota, nomeDoPacienteViaResponsavel } from "../../contexto";
 import { ContadorDeLetras } from "./ContadorDeLetras";
 
-export const metadata: Metadata = { title: "Quer contar mais?" };
+export const metadata: Metadata = { title: "Conte mais" };
+
+const TEXTOS_DA_NOTA = {
+  baixa: { titulo: "Sentimos muito pelo que aconteceu.", pergunta: "O que podemos melhorar?" },
+  alta: { titulo: "Que bom que você gostou!", pergunta: "O que foi bom?" },
+} as const;
 
 const CLASSES_CAIXA = "flex min-h-14 items-center gap-3 rounded-xl border-2 border-borda bg-superficie px-4 py-2 text-lg";
 
@@ -27,16 +32,18 @@ export default async function PaginaContarMais({ params }: PageProps<"/inicio/av
   const avaliacao = await avaliacaoParaDetalhar(session, appointmentId);
   if (!avaliacao) redirect("/inicio");
   const nomeViaResponsavel = await nomeDoPacienteViaResponsavel(session);
+  const notaBaixa = ehNotaBaixa(avaliacao.nota);
+  const textos = TEXTOS_DA_NOTA[notaBaixa ? "baixa" : "alta"];
 
   return (
     <CascaPaciente>
-      <h1 className="text-3xl font-bold">Quer contar mais?</h1>
+      <h1 className="text-3xl font-bold">{textos.titulo}</h1>
 
       <FormularioDeAcao acao={contarMaisAction} rotuloDoBotao="Enviar" rotuloEnviando="Enviando…">
         <input type="hidden" name="id" value={appointmentId} />
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-lg font-bold">Sobre o que você quer falar?</legend>
+          <legend className="mb-2 text-lg font-bold">{textos.pergunta}</legend>
           {TEMAS.map((tema) => (
             <label key={tema} className={CLASSES_CAIXA}>
               <input type="checkbox" name="temas" value={tema} className="size-6 shrink-0" />
@@ -63,10 +70,12 @@ export default async function PaginaContarMais({ params }: PageProps<"/inicio/av
           <ContadorDeLetras idDoCampo="comentario" limite={LIMITE_DO_COMENTARIO} />
         </div>
 
-        <label className={CLASSES_CAIXA}>
-          <input type="checkbox" name="querContato" value="sim" className="size-6 shrink-0" />
-          Quero que a clínica me ligue sobre isso
-        </label>
+        {notaBaixa ? (
+          <label className={CLASSES_CAIXA}>
+            <input type="checkbox" name="querContato" value="sim" className="size-6 shrink-0" />
+            Quero que a clínica me ligue sobre isso
+          </label>
+        ) : null}
       </FormularioDeAcao>
 
       <BotaoLink href={`/inicio/avaliar/${appointmentId}/obrigado`} variante="secundario">

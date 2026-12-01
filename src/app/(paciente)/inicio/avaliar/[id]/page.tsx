@@ -4,7 +4,8 @@ import { classesBotao } from "@/components/Botao";
 import { CascaPaciente } from "@/components/CascaPaciente";
 import { requirePatient } from "@/features/auth/http";
 import { darNotaAction } from "@/features/avaliacoes/actions";
-import { consultaParaNota } from "@/features/avaliacoes/avaliacoes";
+import { lerTexto } from "@/features/agenda/periodo";
+import { consultaParaNota, consultaParaRefazer } from "@/features/avaliacoes/avaliacoes";
 import { NOME_DA_NOTA, NOTAS, type Nota } from "@/features/avaliacoes/regras";
 import { formatDiaPorExtenso } from "@/lib/datas";
 import { idDaRota, nomeDoPacienteViaResponsavel, tituloDaAvaliacao } from "../contexto";
@@ -21,12 +22,15 @@ function Estrelas({ nota }: { nota: Nota }) {
   return <span aria-hidden="true">{"★".repeat(nota) + "☆".repeat(ESTRELAS_NO_TOTAL - nota)}</span>;
 }
 
-/** Um formulário comum, sem JavaScript: cada botão envia a própria nota. */
-export default async function PaginaAvaliar({ params }: PageProps<"/inicio/avaliar/[id]">) {
+/** Um formulário comum, sem JavaScript: cada botão envia a própria nota. `?refazer=1` vem do Histórico. */
+export default async function PaginaAvaliar({ params, searchParams }: PageProps<"/inicio/avaliar/[id]">) {
   const session = await requirePatient();
   const appointmentId = await idDaRota(params);
-  const consulta = await consultaParaNota(session, appointmentId);
-  if (!consulta) redirect("/inicio");
+  const refazendo = lerTexto((await searchParams).refazer) === "1";
+  const consulta = refazendo
+    ? await consultaParaRefazer(session, appointmentId)
+    : await consultaParaNota(session, appointmentId);
+  if (!consulta) redirect(refazendo ? "/historico" : "/inicio");
   const nomeViaResponsavel = await nomeDoPacienteViaResponsavel(session);
 
   return (
@@ -37,6 +41,7 @@ export default async function PaginaAvaliar({ params }: PageProps<"/inicio/avali
 
       <form action={darNotaAction} className="flex flex-col gap-3">
         <input type="hidden" name="id" value={consulta.id} />
+        {refazendo ? <input type="hidden" name="refazer" value="sim" /> : null}
         {NOTAS.map((nota) => (
           <button key={nota} type="submit" name="nota" value={nota} className={classesBotao("secundario", "gap-3")}>
             <Estrelas nota={nota} />

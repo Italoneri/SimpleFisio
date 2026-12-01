@@ -53,8 +53,8 @@ test.describe("avaliação da consulta", () => {
     ]);
     await esperarTelaAcessivel(page);
 
-    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
-    await expect(page.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+    await page.getByRole("button", { name: "2 estrelas: Ruim" }).click();
+    await expect(page.getByRole("heading", { name: "Sentimos muito pelo que aconteceu." })).toBeVisible();
     await esperarTelaAcessivel(page);
 
     await page.getByLabel("Horário e espera").check();
@@ -84,13 +84,39 @@ test.describe("avaliação da consulta", () => {
     await expect(page.getByRole("region", { name: "Como foi a consulta de Antônia?" })).toBeVisible();
     await page.getByRole("link", { name: "Avaliar a consulta" }).click();
     await page.getByRole("button", { name: "3 estrelas: Mais ou menos" }).click();
-    await expect(page.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sentimos muito pelo que aconteceu." })).toBeVisible();
     await expect(page.getByText("Não escreva informações sobre a saúde de Antônia.")).toBeVisible();
     await esperarTelaAcessivel(page);
 
     await page.getByRole("link", { name: "Não, obrigado" }).click();
     await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
     await expect(page.getByText("A recepção vai ligar")).toHaveCount(0);
+  });
+
+  test("notaBaixaPedeDesculpas", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "2 estrelas: Ruim" }).click();
+
+    await expect(page.getByRole("heading", { name: "Sentimos muito pelo que aconteceu." })).toBeVisible();
+    await expect(page.getByRole("group", { name: "O que podemos melhorar?" })).toBeVisible();
+    await expect(page.getByLabel("Quero que a clínica me ligue sobre isso")).toBeVisible();
+    await esperarTelaAcessivel(page);
+  });
+
+  test("notaAltaAgradece", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+
+    await expect(page.getByRole("heading", { name: "Que bom que você gostou!" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "O que foi bom?" })).toBeVisible();
+    await expect(page.getByLabel("Quero que a clínica me ligue sobre isso")).toHaveCount(0);
+    await esperarTelaAcessivel(page);
+
+    await page.getByRole("link", { name: "Não, obrigado" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ver histórico" })).toBeVisible();
   });
 
   test("naoQueroAvaliarTiraOCartao", async ({ page }) => {
@@ -114,8 +140,8 @@ test.describe("avaliação da consulta", () => {
     try {
       const semJs = await contexto.newPage();
       await semJs.goto(`/inicio/avaliar/${cenario.avaliacaoDaAntonia}`);
-      await semJs.getByRole("button", { name: "4 estrelas: Boa" }).click();
-      await expect(semJs.getByRole("heading", { name: "Quer contar mais?" })).toBeVisible();
+      await semJs.getByRole("button", { name: "2 estrelas: Ruim" }).click();
+      await expect(semJs.getByRole("heading", { name: "Sentimos muito pelo que aconteceu." })).toBeVisible();
 
       await semJs.getByLabel("Horário e espera").check();
       await semJs.getByLabel("Quer escrever alguma coisa?").fill("Esperei bastante.");
@@ -138,7 +164,7 @@ test.describe("avaliação da consulta", () => {
   test("recepcaoVePedidoDeContatoELiga", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
     await page.getByRole("link", { name: "Avaliar a consulta" }).click();
-    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await page.getByRole("button", { name: "2 estrelas: Ruim" }).click();
     await page.getByLabel("Horário e espera").check();
     await page.getByLabel("Quer escrever alguma coisa?").fill("Demorou um pouco para chamar.");
     await page.getByLabel("Quero que a clínica me ligue sobre isso").check();
@@ -172,7 +198,7 @@ test.describe("avaliação da consulta", () => {
   test("baixaPlanilhaSemTelefone", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
     await page.getByRole("link", { name: "Avaliar a consulta" }).click();
-    await page.getByRole("button", { name: "5 estrelas: Muito boa" }).click();
+    await page.getByRole("button", { name: "2 estrelas: Ruim" }).click();
     await page.getByLabel("Quero que a clínica me ligue sobre isso").check();
     await page.getByRole("button", { name: "Enviar" }).click();
     await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
