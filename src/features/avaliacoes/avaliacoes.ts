@@ -7,6 +7,9 @@ import {
   LIMITE_DO_COMENTARIO,
   chaveDaPessoa,
   consultaParaAvaliar,
+  dentroDoPrazo,
+  ehNota,
+  ehNotaBaixa,
   inicioDaJanela,
   limiteDosComentariosAntigos,
   normalizarComentario,
@@ -148,15 +151,15 @@ export type Detalhes = { temas: FeedbackTopic[]; comentario: string; querContato
 export async function avaliacaoParaDetalhar(
   session: SessionData,
   appointmentId: string,
-): Promise<{ startsAt: Date } | null> {
+): Promise<{ startsAt: Date; nota: Nota } | null> {
   if (!ehPaciente(session)) return null;
   const pessoa = await pessoaDaSessao(db, session);
   if (!pessoa) return null;
   const avaliacao = await db.appointmentFeedback.findFirst({
     where: { appointmentId, patientId: session.patientId, respondentKey: chaveDaPessoa(pessoa), ...SEM_DETALHES },
-    select: { appointment: { select: { startsAt: true } } },
+    select: { rating: true, appointment: { select: { startsAt: true } } },
   });
-  return avaliacao ? { startsAt: avaliacao.appointment.startsAt } : null;
+  return avaliacao && ehNota(avaliacao.rating) ? { startsAt: avaliacao.appointment.startsAt, nota: avaliacao.rating } : null;
 }
 
 export async function respostaDaPessoa(
@@ -192,11 +195,141 @@ export async function contarMais(
     const existe = await db.appointmentFeedback.count({ where: alvo });
     return existe > 0 ? ok("vazio") : err("nao_pode_detalhar");
   }
+  const linha = await db.appointmentFeedback.findFirst({ where: alvo, select: { rating: true } });
+  if (!linha || !ehNota(linha.rating)) return err("nao_pode_detalhar");
+  // Nota alta não oferece a ligação: um querContato forjado no envio não chega à recepção.
+  const querContato = detalhes.querContato && ehNotaBaixa(linha.rating);
   const { count } = await db.appointmentFeedback.updateMany({
-    where: alvo,
-    data: { topics: temas, comment: comentario, wantsContact: detalhes.querContato, detailsAt: agora },
+    where: { ...alvo, rating: linha.rating },
+    data: { topics: temas, comment: comentario, wantsContact: querContato, detailsAt: agora },
   });
   return count === 0 ? err("nao_pode_detalhar") : ok("gravados");
+}
+
+export type MinhaAvaliacao = {
+  nota: Nota | null;
+  temas: FeedbackTopic[];
+  comentario: string | null;
+  comentarioApagado: boolean;
+  querContato: boolean;
+};
+
+export type AvaliacaoNoHistorico = { avaliacao: MinhaAvaliacao | null; podeAvaliar: boolean };
+
+const DADOS_DA_AVALIACAO = {
+  appointmentId: true,
+  rating: true,
+  topics: true,
+  comment: true,
+  commentErasedAt: true,
+  wantsContact: true,
+} satisfies Prisma.AppointmentFeedbackSelect;
+
+type LinhaDaAvaliacao = Prisma.AppointmentFeedbackGetPayload<{ select: typeof DADOS_DA_AVALIACAO }>;
+
+function paraMinhaAvaliacao(linha: LinhaDaAvaliacao): MinhaAvaliacao {
+  return {
+    nota: ehNota(linha.rating) ? linha.rating : null,
+    temas: linha.topics,
+    comentario: linha.comment,
+    comentarioApagado: linha.commentErasedAt !== null,
+    querContato: linha.wantsContact,
+  };
+}
+
+/** A avaliação da pessoa da sessão para cada consulta da lista; nunca a de outra pessoa. */
+export async function avaliacoesNoHistorico(
+  session: SessionData,
+  consultas: readonly ConsultaAvaliavel[],
+  agora: Date = new Date(),
+): Promise<Map<string, AvaliacaoNoHistorico>> {
+  if (!ehPaciente(session) || consultas.length === 0) return new Map();
+  const pessoa = await pessoaDaSessao(db, session);
+  if (!pessoa) return new Map();
+  const linhas = await db.appointmentFeedback.findMany({
+    where: {
+      patientId: session.patientId,
+      respondentKey: chaveDaPessoa(pessoa),
+      appointmentId: { in: consultas.map((c) => c.id) },
+    },
+    select: DADOS_DA_AVALIACAO,
+  });
+  const porConsulta = new Map(linhas.map((linha) => [linha.appointmentId, paraMinhaAvaliacao(linha)]));
+  return new Map(
+    consultas.map((c) => [c.id, { avaliacao: porConsulta.get(c.id) ?? null, podeAvaliar: dentroDoPrazo(c, agora) }]),
+  );
+}
+
+/** Uma consulta do paciente da sessão com a avaliação desta pessoa; `null` se a consulta não é dele. */
+export async function minhaAvaliacao(
+  session: SessionData,
+  appointmentId: string,
+  agora: Date = new Date(),
+): Promise<({ consulta: { id: string; startsAt: Date } } & AvaliacaoNoHistorico) | null> {
+  if (!ehPaciente(session)) return null;
+  const consulta = await db.appointment.findFirst({
+    where: { id: appointmentId, patientId: session.patientId },
+    select: DADOS_DA_CONSULTA,
+  });
+  if (!consulta) return null;
+  const achada = (await avaliacoesNoHistorico(session, [consulta], agora)).get(consulta.id);
+  return achada ? { consulta: { id: consulta.id, startsAt: consulta.startsAt }, ...achada } : null;
+}
+
+/** Para a página da nota em modo "Enviar de novo": já respondida por esta pessoa e ainda no prazo. */
+export async function consultaParaRefazer(
+  session: SessionData,
+  appointmentId: string,
+  agora: Date = new Date(),
+): Promise<{ id: string; startsAt: Date } | null> {
+  const achada = await minhaAvaliacao(session, appointmentId, agora);
+  return achada?.avaliacao && achada.podeAvaliar ? achada.consulta : null;
+}
+
+/** Troca a resposta na mesma linha: id e createdAt ficam, então o cartão do Início não espera mais por isso. */
+export async function refazerNota(
+  session: SessionData,
+  appointmentId: string,
+  nota: Nota | null,
+  agora: Date = new Date(),
+): Promise<Result<"refeita", "nao_pode_refazer">> {
+  if (!ehPaciente(session)) return err("nao_pode_refazer");
+  const pessoa = await pessoaDaSessao(db, session);
+  if (!pessoa || !(await consultaParaRefazer(session, appointmentId, agora))) return err("nao_pode_refazer");
+  const { count } = await db.appointmentFeedback.updateMany({
+    where: { appointmentId, patientId: session.patientId, respondentKey: chaveDaPessoa(pessoa) },
+    data: {
+      rating: nota,
+      topics: [],
+      comment: null,
+      wantsContact: false,
+      detailsAt: null,
+      calledAt: null,
+      calledById: null,
+      commentErasedAt: null,
+    },
+  });
+  if (count === 0) return err("nao_pode_refazer");
+  logger.info("avaliacao.refeita", { appointmentId, respondent: pessoa.tipo, nota });
+  return ok("refeita");
+}
+
+/** Sempre permitido: a avaliação é da pessoa. Segundo envio (voltar do navegador) não é erro. */
+export async function excluirAvaliacao(
+  session: SessionData,
+  appointmentId: string,
+): Promise<Result<"excluida" | "nada_para_excluir", "nao_pode_excluir">> {
+  if (!ehPaciente(session)) return err("nao_pode_excluir");
+  const pessoa = await pessoaDaSessao(db, session);
+  if (!pessoa) return err("nao_pode_excluir");
+  const consultaDoPaciente = await db.appointment.count({ where: { id: appointmentId, patientId: session.patientId } });
+  if (consultaDoPaciente === 0) return err("nao_pode_excluir");
+  const { count } = await db.appointmentFeedback.deleteMany({
+    where: { appointmentId, patientId: session.patientId, respondentKey: chaveDaPessoa(pessoa) },
+  });
+  if (count === 0) return ok("nada_para_excluir");
+  logger.info("avaliacao.excluida", { appointmentId, respondent: pessoa.tipo });
+  return ok("excluida");
 }
 
 /** Retenção (LGPD): o texto some depois de 12 meses; nota e temas ficam. Idempotente. */

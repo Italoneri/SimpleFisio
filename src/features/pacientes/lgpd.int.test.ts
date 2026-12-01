@@ -66,9 +66,9 @@ describe("LGPD", () => {
     const sessao = (verifiedPhone: string) => ({ kind: "PATIENT" as const, sessionId: "s", patientId: mariaId, verifiedPhone });
     const depois = somarMinutos(ONTEM, 120);
     await darNota(sessao(TELEFONE), consultaId, 5, depois);
-    await contarMais(sessao(TELEFONE), consultaId, { temas: ["ATENDIMENTO"], comentario: "Ótimo", querContato: true }, depois);
+    await contarMais(sessao(TELEFONE), consultaId, { temas: ["ATENDIMENTO"], comentario: "Ótimo", querContato: false }, depois);
     await darNota(sessao(ana.phone), consultaId, 2, depois);
-    await contarMais(sessao(ana.phone), consultaId, { temas: ["RECEPCAO"], comentario: "Demorou", querContato: false }, depois);
+    await contarMais(sessao(ana.phone), consultaId, { temas: ["RECEPCAO"], comentario: "Demorou", querContato: true }, depois);
     await darNota(sessao(beto.phone), consultaId, null, depois);
     return consultaId;
   }
@@ -335,8 +335,9 @@ describe("LGPD", () => {
       expect(exportado.value.avaliacoes[0]).toMatchObject({
         temas: ["ATENDIMENTO"],
         comentario: "Ótimo",
-        pediuContato: true,
+        pediuContato: false,
       });
+      expect(exportado.value.avaliacoes[1]).toMatchObject({ temas: ["RECEPCAO"], comentario: "Demorou", pediuContato: true });
       expect(exportado.value.avaliacoes[2]).toMatchObject({ temas: [], comentario: null, pediuContato: false });
     });
 

@@ -8,12 +8,18 @@ import {
   apagarComentariosAntigos,
   avaliacaoParaDetalhar,
   avaliacaoPendente,
+  avaliacoesNoHistorico,
   consultaParaNota,
+  consultaParaRefazer,
   contarMais,
   darNota,
+  excluirAvaliacao,
+  minhaAvaliacao,
+  refazerNota,
   respostaDaPessoa,
   type Detalhes,
 } from "./avaliacoes";
+import type { Nota } from "./regras";
 
 const AGORA = new Date("2026-12-03T18:00:00Z"); // quinta, 15h em São Paulo
 const MAIS_NADA: Detalhes = { temas: [], comentario: "", querContato: false };
@@ -118,7 +124,7 @@ describe("avaliação da consulta", () => {
     const detalhes: Detalhes = { temas: ["ATENDIMENTO", "RECEPCAO"], comentario: "  Gostei  ", querContato: true };
     expect(await contarMais(maria, consultaId, detalhes, AGORA)).toEqual({ ok: false, error: "nao_pode_detalhar" });
 
-    await darNota(maria, consultaId, 5, AGORA);
+    await darNota(maria, consultaId, 2, AGORA);
     expect(await contarMais(maria, consultaId, detalhes, AGORA)).toEqual({ ok: true, value: "gravados" });
     const [linha] = await linhas();
     expect(linha).toMatchObject({
@@ -211,5 +217,123 @@ describe("avaliação da consulta", () => {
       comment: "texto",
       commentErasedAt: null,
     });
+  });
+
+  describe("no histórico", () => {
+    const UM_DIA = 24 * 60;
+    const consultaDoBanco = (id: string) => db.appointment.findUniqueOrThrow({ where: { id } });
+
+    it("mostraSoAAvaliacaoDaPessoaNoHistorico", async () => {
+      await darNota(maria, consultaId, 2, AGORA);
+      await contarMais(maria, consultaId, { temas: ["ATENDIMENTO"], comentario: "Demorou", querContato: false }, AGORA);
+      await darNota(ana, consultaId, 5, AGORA);
+
+      const mapa = await avaliacoesNoHistorico(maria, [await consultaDoBanco(consultaId)], AGORA);
+      expect(mapa.get(consultaId)).toEqual({
+        avaliacao: { nota: 2, temas: ["ATENDIMENTO"], comentario: "Demorou", comentarioApagado: false, querContato: false },
+        podeAvaliar: true,
+      });
+    });
+
+    it("naoMostraAvaliacaoDeOutraPessoa", async () => {
+      await darNota(maria, consultaId, 4, AGORA);
+      const daAna = await minhaAvaliacao(ana, consultaId, AGORA);
+      expect(daAna?.avaliacao).toBeNull();
+      expect(daAna?.podeAvaliar).toBe(true);
+    });
+
+    it("recusaConsultaDeOutroPaciente", async () => {
+      const outraId = (await criarPaciente("Outra", "+5562900000002")).id;
+      const consultaDaOutra = await criarConsultaDe(outraId, { minutos: 60 });
+      const outra = sessao(outraId, "+5562900000002");
+      await darNota(outra, consultaDaOutra, 3, AGORA);
+
+      expect(await minhaAvaliacao(maria, consultaDaOutra, AGORA)).toBeNull();
+      expect(await consultaParaRefazer(maria, consultaDaOutra, AGORA)).toBeNull();
+      expect(await refazerNota(maria, consultaDaOutra, 5, AGORA)).toEqual({ ok: false, error: "nao_pode_refazer" });
+      expect(await excluirAvaliacao(maria, consultaDaOutra)).toEqual({ ok: false, error: "nao_pode_excluir" });
+      expect(await db.appointmentFeedback.count()).toBe(1);
+    });
+
+    it("refazMantendoCriacaoELimpandoDetalhes", async () => {
+      await darNota(maria, consultaId, 1, AGORA);
+      await contarMais(maria, consultaId, { temas: ["RECEPCAO"], comentario: "Ruim", querContato: true }, AGORA);
+      await db.appointmentFeedback.updateMany({ data: { calledAt: AGORA, calledById: adminId } });
+      const [antes] = await linhas();
+
+      const depois = somarMinutos(AGORA, UM_DIA);
+      expect((await consultaParaRefazer(maria, consultaId, depois))?.id).toBe(consultaId);
+      expect(await refazerNota(maria, consultaId, 5, depois)).toEqual({ ok: true, value: "refeita" });
+
+      const [linha] = await linhas();
+      expect(linha).toMatchObject({
+        id: antes?.id,
+        createdAt: antes?.createdAt,
+        rating: 5,
+        topics: [],
+        comment: null,
+        wantsContact: false,
+        detailsAt: null,
+        calledAt: null,
+        calledById: null,
+        commentErasedAt: null,
+      });
+      expect(await avaliacaoParaDetalhar(maria, consultaId)).toEqual({ startsAt: expect.any(Date), nota: 5 });
+    });
+
+    it("recusaRefazerForaDoPrazo", async () => {
+      await darNota(maria, consultaId, 3, AGORA);
+      const foraDoPrazo = somarMinutos(AGORA, 7 * UM_DIA);
+      expect(await consultaParaRefazer(maria, consultaId, foraDoPrazo)).toBeNull();
+      expect(await refazerNota(maria, consultaId, 5, foraDoPrazo)).toEqual({ ok: false, error: "nao_pode_refazer" });
+      expect((await minhaAvaliacao(maria, consultaId, foraDoPrazo))?.podeAvaliar).toBe(false);
+    });
+
+    it("recusaRefazerSemAvaliacao", async () => {
+      expect(await consultaParaRefazer(maria, consultaId, AGORA)).toBeNull();
+      expect(await refazerNota(maria, consultaId, 5, AGORA)).toEqual({ ok: false, error: "nao_pode_refazer" });
+      expect(await db.appointmentFeedback.count()).toBe(0);
+    });
+
+    it("refazerDispensandoGravaNotaNula", async () => {
+      await darNota(maria, consultaId, 4, AGORA);
+      expect(await refazerNota(maria, consultaId, null, AGORA)).toEqual({ ok: true, value: "refeita" });
+      expect((await minhaAvaliacao(maria, consultaId, AGORA))?.avaliacao?.nota).toBeNull();
+    });
+
+    it("excluiSoAAvaliacaoDaPessoa", async () => {
+      await darNota(maria, consultaId, 2, AGORA);
+      await darNota(ana, consultaId, 4, AGORA);
+      expect(await excluirAvaliacao(maria, consultaId)).toEqual({ ok: true, value: "excluida" });
+      expect((await linhas()).map((l) => l.respondentKey)).toEqual([anaId]);
+      expect(await minhaAvaliacao(maria, consultaId, AGORA)).toMatchObject({ avaliacao: null, podeAvaliar: true });
+    });
+
+    it("excluirDuasVezesNaoQuebra", async () => {
+      await darNota(maria, consultaId, 2, AGORA);
+      await excluirAvaliacao(maria, consultaId);
+      expect(await excluirAvaliacao(maria, consultaId)).toEqual({ ok: true, value: "nada_para_excluir" });
+    });
+
+    it("mostraComentarioApagado", async () => {
+      await darNota(maria, consultaId, 2, AGORA);
+      await db.appointmentFeedback.updateMany({ data: { commentErasedAt: AGORA } });
+      expect((await minhaAvaliacao(maria, consultaId, AGORA))?.avaliacao?.comentarioApagado).toBe(true);
+    });
+  });
+
+  it.each<[Nota, boolean]>([
+    [5, false],
+    [4, false],
+    [3, true],
+  ])("ignoraPedidoDeContatoEmNotaAlta (nota %i)", async (nota, esperado) => {
+    await darNota(maria, consultaId, nota, AGORA);
+    await contarMais(maria, consultaId, { ...MAIS_NADA, querContato: true }, AGORA);
+    expect((await linhas())[0]?.wantsContact).toBe(esperado);
+  });
+
+  it("avaliacaoParaDetalharDevolveANota", async () => {
+    await darNota(maria, consultaId, 4, AGORA);
+    expect(await avaliacaoParaDetalhar(maria, consultaId)).toEqual({ startsAt: expect.any(Date), nota: 4 });
   });
 });
