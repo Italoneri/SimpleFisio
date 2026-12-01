@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { somarMinutos } from "@/lib/datas";
 import {
   consultaParaAvaliar,
+  dentroDoPrazo,
+  ehNotaBaixa,
   formatarMedia,
   lerPeriodoDasAvaliacoes,
   limiteDosComentariosAntigos,
@@ -103,6 +105,39 @@ describe("consultaParaAvaliar", () => {
   it("conta a dispensa como resposta", () => {
     const antiga = consulta("antiga", somarMinutos(AGORA, -3 * MINUTOS_POR_DIA));
     expect(consultaParaAvaliar([antiga], [respostaEm("outra", "2026-12-02T12:00:00Z")], AGORA)).toBeNull();
+  });
+});
+
+describe("dentroDoPrazo", () => {
+  const ontem = new Date("2026-12-02T18:00:00Z");
+
+  it.each([
+    ["terminou há 1 hora", consulta("c", somarMinutos(AGORA, -60)), true],
+    ["terminou há 7 dias e 1 minuto", consulta("c", somarMinutos(AGORA, -7 * MINUTOS_POR_DIA - 1)), false],
+    ["ainda não terminou", consulta("c", new Date("2026-12-03T19:00:00Z")), false],
+    ["faltou", consulta("c", ontem, { status: "FALTOU" }), false],
+    ["cancelada", consulta("c", ontem, { status: "CANCELADA" }), false],
+    ["paciente disse que não vai", consulta("c", ontem, { patientResponse: "NAO_VAI" }), false],
+  ])("%s", (_caso, candidata, esperado) => {
+    expect(dentroDoPrazo(candidata, AGORA)).toBe(esperado);
+  });
+
+  it("aceita consulta já respondida", () => {
+    const respondida = consulta("c", ontem);
+    expect(consultaParaAvaliar([respondida], [respostaEm("c", "2026-11-20T12:00:00Z")], AGORA)).toBeNull();
+    expect(dentroDoPrazo(respondida, AGORA)).toBe(true);
+  });
+});
+
+describe("ehNotaBaixa", () => {
+  it.each<[Nota, boolean]>([
+    [1, true],
+    [2, true],
+    [3, true],
+    [4, false],
+    [5, false],
+  ])("nota %i", (nota, esperado) => {
+    expect(ehNotaBaixa(nota)).toBe(esperado);
   });
 });
 

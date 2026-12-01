@@ -25,6 +25,9 @@ export const NOME_DA_NOTA: Record<Nota, string> = {
   1: "Muito ruim",
 };
 
+/** "Mais ou menos" para baixo: a tela seguinte pede desculpas e oferece a ligação. */
+export const ehNotaBaixa = (nota: Nota): boolean => nota <= 3;
+
 export function rotuloDaNota(nota: Nota): string {
   return `${nota} ${nota === 1 ? "estrela" : "estrelas"}: ${NOME_DA_NOTA[nota]}`;
 }
@@ -82,18 +85,22 @@ export type RespostaDaPessoa = { appointmentId: string; createdAt: Date };
 
 export const inicioDaJanela = (agora: Date): Date => somarMinutos(agora, -JANELA_DA_AVALIACAO_DIAS * MINUTOS_POR_DIA);
 
+/** Até 7 dias depois do fim, sem falta, cancelamento ou aviso de "não vou". Não olha se já foi respondida. */
+export function dentroDoPrazo(consulta: ConsultaAvaliavel, agora: Date): boolean {
+  return (
+    consulta.endsAt <= agora &&
+    consulta.endsAt > inicioDaJanela(agora) &&
+    STATUS_AVALIAVEIS.includes(consulta.status) &&
+    consulta.patientResponse !== "NAO_VAI"
+  );
+}
+
 export function podeSerAvaliada(
   consulta: ConsultaAvaliavel,
   respostas: readonly RespostaDaPessoa[],
   agora: Date,
 ): boolean {
-  return (
-    consulta.endsAt <= agora &&
-    consulta.endsAt > inicioDaJanela(agora) &&
-    STATUS_AVALIAVEIS.includes(consulta.status) &&
-    consulta.patientResponse !== "NAO_VAI" &&
-    !respostas.some((r) => r.appointmentId === consulta.id)
-  );
+  return dentroDoPrazo(consulta, agora) && !respostas.some((r) => r.appointmentId === consulta.id);
 }
 
 /** No máximo uma pergunta por semana: qualquer resposta recente, nota ou dispensa, segura a próxima. */
