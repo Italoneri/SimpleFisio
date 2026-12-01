@@ -218,7 +218,7 @@ test.describe("avaliação da consulta", () => {
     await respostas.getByText("Ver comentário").click();
     await expect(respostas.getByText(longo.trim())).toBeVisible();
     await respostas.getByText("Ver 2 assuntos").click();
-    await expect(respostas.getByText("Recepção")).toBeVisible();
+    await expect(respostas.getByText("Recepção", { exact: true })).toBeVisible();
     await esperarSemViolacoesDeAcessibilidade(page);
     await esperarSemRolagemLateral(page);
   });
