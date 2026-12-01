@@ -162,6 +162,7 @@ describe("cadastros", () => {
       patientSessionDays: 30,
       defaultDurationMinutes: 40,
       receptionDirections: "Bloco B, térreo.",
+      mapsUrl: "https://maps.app.goo.gl/AbC123xyz",
     };
 
     it("atualiza as configurações e audita", async () => {
@@ -170,8 +171,8 @@ describe("cadastros", () => {
       expect(await db.auditLog.count({ where: { action: "configuracoes.atualizar" } })).toBe(1);
     });
 
-    it("aceita a clínica sem WhatsApp e sem orientação de chegada", async () => {
-      const semWhatsapp = { ...DADOS, officialWhatsapp: null, whatsappGreeting: null, receptionDirections: null };
+    it("aceita a clínica sem WhatsApp, sem orientação de chegada e sem mapa", async () => {
+      const semWhatsapp = { ...DADOS, officialWhatsapp: null, whatsappGreeting: null, receptionDirections: null, mapsUrl: null };
 
       expect(await atualizarClinica(admin, semWhatsapp)).toEqual({ ok: true, value: undefined });
       expect(await db.clinicSettings.findUniqueOrThrow({ where: { id: "clinica" } })).toMatchObject(semWhatsapp);

@@ -5,6 +5,7 @@ import { FormularioDeAcao } from "@/components/FormularioDeAcao";
 import { requireStaff } from "@/features/auth/http";
 import { atualizarClinicaAction } from "@/features/configuracoes/actions";
 import { obterClinica } from "@/features/configuracoes/clinica";
+import { LIMITE_DO_LINK_DO_MAPA } from "@/features/configuracoes/mapa";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -81,6 +82,15 @@ export default async function PaginaConfiguracoes() {
           ajuda="Aparece no Início do paciente, abaixo de “Venha à recepção da Fisioterapia”. Exemplo: Bloco B, térreo."
           defaultValue={clinica.receptionDirections ?? ""}
           maxLength={200}
+        />
+        <Campo
+          name="linkDoMapa"
+          rotulo="Link do Google Maps (opcional)"
+          ajuda="No Google Maps, abra o local da recepção, toque em Compartilhar e cole o link aqui. Com o link, o Início do paciente mostra o botão “Ver no Maps”."
+          defaultValue={clinica.mapsUrl ?? ""}
+          type="url"
+          inputMode="url"
+          maxLength={LIMITE_DO_LINK_DO_MAPA}
         />
         <Campo
           name="diasDeSessao"

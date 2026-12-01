@@ -6,6 +6,7 @@ import { requireStaff } from "@/features/auth/http";
 import { primeiroErro, texto, type EstadoFormulario } from "@/lib/formulario";
 import { parseClinicPhoneBR, parsePhoneBR } from "@/lib/telefone";
 import { atualizarClinica } from "./atualizar";
+import { lerLinkDoMapa } from "./mapa";
 
 const MINUTOS_POR_HORA = 60;
 const MAX_HORAS_DE_ANTECEDENCIA = 168;
@@ -72,12 +73,17 @@ export async function atualizarClinicaAction(
   if (!antecedencias) {
     return { erro: "Antecedência dos lembretes: digite horas inteiras separadas por vírgula, por exemplo 24, 2." };
   }
+  const linkDoMapa = lerLinkDoMapa(texto(formData, "linkDoMapa"));
+  if (!linkDoMapa.ok) {
+    return { erro: "Link do Google Maps: abra a clínica no Maps, toque em Compartilhar e cole o link que começa com https://." };
+  }
 
   const resultado = await atualizarClinica(session, {
     ...dados.data,
     officialPhone: telefone.value,
     officialWhatsapp: whatsapp.numero,
     reminderOffsetsMinutes: antecedencias,
+    mapsUrl: linkDoMapa.value,
   });
   if (!resultado.ok) return { erro: "Você não tem permissão para fazer isso." };
 

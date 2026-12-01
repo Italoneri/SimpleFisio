@@ -302,6 +302,8 @@ model ClinicSettings {
   defaultDurationMinutes Int      @default(50)
   /// "Como chegar à recepção" (ex.: bloco, andar), mostrado no Início do paciente.
   receptionDirections    String?  @db.VarChar(200)
+  /// Link do Google Maps (só https do Google, validado no admin). Nulo: o Início não mostra "Ver no Maps".
+  mapsUrl                String?  @db.VarChar(500)
   updatedAt              DateTime @updatedAt @db.Timestamptz(3)
 }
 
