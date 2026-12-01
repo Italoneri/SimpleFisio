@@ -741,6 +741,25 @@ test.describe("painel do admin", () => {
     await expect(page.getByText("(62) 3946-1000")).toBeVisible();
   });
 
+  test("linkDoMapaNasConfiguracoesApareceNoInicio", async ({ page }) => {
+    const link = "https://maps.app.goo.gl/AbC123xyz";
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.goto("/admin/configuracoes");
+    await page.getByLabel("Link do Google Maps (opcional)").fill("https://exemplo.com/maps");
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(alertaDoFormulario(page)).toContainText("Link do Google Maps");
+
+    await page.getByLabel("Link do Google Maps (opcional)").fill(link);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("status")).toContainText("Configurações salvas");
+    await agendar(page, { paciente: "Antônia Pereira", dia: diaDaqui(2), hora: "14:00" });
+
+    await page.context().clearCookies();
+    await entrarComoPaciente(page, "62 90000-0002");
+    await expect(page.getByRole("link", { name: "Ver no Maps" })).toHaveAttribute("href", link);
+    await esperarSemViolacoesDeAcessibilidade(page);
+  });
+
   test("telas principais do admin passam no axe", async ({ page }) => {
     await entrarComoEquipe(page, "admin@teste.local");
     await agendar(page, { paciente: "Antônia Pereira", dia: diaDaqui(2), hora: "14:00" });

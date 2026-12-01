@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BotaoLink } from "@/components/Botao";
+import { BotaoLink, classesBotao } from "@/components/Botao";
 import { CascaPaciente } from "@/components/CascaPaciente";
 import { BotaoLigar } from "@/components/ContatosDaClinica";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
@@ -148,6 +148,11 @@ export default async function PaginaInicio({ searchParams }: PageProps<"/inicio"
       {consulta ? (
         <>
           <CartaoDaConsulta consulta={consulta} comoChegar={clinica.receptionDirections} />
+          {clinica.mapsUrl ? (
+            <a href={clinica.mapsUrl} target="_blank" rel="noopener noreferrer" className={classesBotao("secundario")}>
+              Ver no Maps
+            </a>
+          ) : null}
           {consulta.patientResponse ? (
             <p
               role="status"

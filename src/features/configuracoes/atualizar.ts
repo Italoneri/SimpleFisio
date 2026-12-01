@@ -16,6 +16,8 @@ export type DadosDaClinica = {
   defaultDurationMinutes: number;
   /** "Como chegar à recepção" (bloco, andar), mostrado no Início do paciente. */
   receptionDirections: string | null;
+  /** Link do Google Maps já validado por `lerLinkDoMapa`. Nulo: sem botão "Ver no Maps". */
+  mapsUrl: string | null;
 };
 
 export async function atualizarClinica(
