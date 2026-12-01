@@ -211,18 +211,36 @@ describe("resumirAvaliacoes", () => {
     expect(resumo.mediaPacientes).toBeNull();
     expect(resumo.mediaResponsaveis).toBeNull();
     expect(resumo.distribuicao.map((d) => d.quantidade)).toEqual([0, 0, 0, 0, 0]);
-    expect(resumo.temas).toEqual([]);
+    expect(resumo.temasEmNotasBoas).toEqual([]);
+    expect(resumo.temasEmNotasBaixas).toEqual([]);
   });
 
   it("contaTemasDoMaisMarcadoAoMenosComEmpatePelaOrdemDosTemas", () => {
     const resumo = resumirAvaliacoes([
       nota(5, "PACIENTE", ["RECEPCAO", "HORARIO_E_ESPERA"]),
       nota(4, "PACIENTE", ["RECEPCAO"]),
-      nota(3, "RESPONSAVEL", ["ATENDIMENTO"]),
+      nota(5, "RESPONSAVEL", ["ATENDIMENTO"]),
     ]);
-    expect(resumo.temas).toEqual([
+    expect(resumo.temasEmNotasBoas).toEqual([
       { tema: "RECEPCAO", quantidade: 2 },
       { tema: "HORARIO_E_ESPERA", quantidade: 1 },
+      { tema: "ATENDIMENTO", quantidade: 1 },
+    ]);
+  });
+
+  it("separaTemasDeNotasBoasEBaixas", () => {
+    const resumo = resumirAvaliacoes([
+      nota(5, "PACIENTE", ["ATENDIMENTO"]),
+      nota(4, "PACIENTE", ["ATENDIMENTO", "RECEPCAO"]),
+      nota(3, "RESPONSAVEL", ["HORARIO_E_ESPERA"]),
+      nota(1, "PACIENTE", ["HORARIO_E_ESPERA", "ATENDIMENTO"]),
+    ]);
+    expect(resumo.temasEmNotasBoas).toEqual([
+      { tema: "ATENDIMENTO", quantidade: 2 },
+      { tema: "RECEPCAO", quantidade: 1 },
+    ]);
+    expect(resumo.temasEmNotasBaixas).toEqual([
+      { tema: "HORARIO_E_ESPERA", quantidade: 2 },
       { tema: "ATENDIMENTO", quantidade: 1 },
     ]);
   });

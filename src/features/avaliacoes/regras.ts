@@ -167,24 +167,33 @@ export type Resumo = {
   mediaPacientes: number | null;
   mediaResponsaveis: number | null;
   distribuicao: { nota: Nota; quantidade: number }[];
-  temas: { tema: FeedbackTopic; quantidade: number }[];
+  /** Notas 4 e 5: a pergunta foi "O que foi bom?". */
+  temasEmNotasBoas: ContagemDeTema[];
+  /** Notas 1 a 3: a pergunta foi "O que podemos melhorar?". */
+  temasEmNotasBaixas: ContagemDeTema[];
 };
+
+export type ContagemDeTema = { tema: FeedbackTopic; quantidade: number };
 
 const mediaDe = (notas: readonly NotaDoResumo[]): number | null =>
   notas.length === 0 ? null : notas.reduce((soma, n) => soma + n.rating, 0) / notas.length;
 
-/** Cada linha é uma pessoa: a mesma consulta com duas respostas conta duas notas. */
-export function resumirAvaliacoes(notas: readonly NotaDoResumo[]): Resumo {
-  const temas = TEMAS.map((tema) => ({ tema, quantidade: notas.filter((n) => n.topics.includes(tema)).length }))
+/** Do mais marcado ao menos; empate fica na ordem de TEMAS (o sort é estável). */
+const contarTemas = (notas: readonly NotaDoResumo[]): ContagemDeTema[] =>
+  TEMAS.map((tema) => ({ tema, quantidade: notas.filter((n) => n.topics.includes(tema)).length }))
     .filter((t) => t.quantidade > 0)
     .sort((a, b) => b.quantidade - a.quantidade);
+
+/** Cada linha é uma pessoa: a mesma consulta com duas respostas conta duas notas. */
+export function resumirAvaliacoes(notas: readonly NotaDoResumo[]): Resumo {
   return {
     total: notas.length,
     media: mediaDe(notas),
     mediaPacientes: mediaDe(notas.filter((n) => n.respondent === "PACIENTE")),
     mediaResponsaveis: mediaDe(notas.filter((n) => n.respondent === "RESPONSAVEL")),
     distribuicao: NOTAS.map((nota) => ({ nota, quantidade: notas.filter((n) => n.rating === nota).length })),
-    temas,
+    temasEmNotasBoas: contarTemas(notas.filter((n) => !ehNotaBaixa(n.rating))),
+    temasEmNotasBaixas: contarTemas(notas.filter((n) => ehNotaBaixa(n.rating))),
   };
 }
 

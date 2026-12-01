@@ -195,6 +195,34 @@ test.describe("avaliação da consulta", () => {
     await esperarTabelasSemRolagem(page);
   });
 
+  test("respostasRecolhemComentarioLongoEAssuntos", async ({ page }) => {
+    const longo = "A recepção demorou bastante para chamar e ninguém avisou do atraso. ".repeat(2);
+    await entrarComoPaciente(page, ANTONIA);
+    await page.getByRole("link", { name: "Avaliar a consulta" }).click();
+    await page.getByRole("button", { name: "2 estrelas: Ruim" }).click();
+    await page.getByLabel("Horário e espera").check();
+    await page.getByLabel("Recepção").check();
+    await page.getByLabel("Quer escrever alguma coisa?").fill(longo);
+    await page.getByRole("button", { name: "Enviar" }).click();
+    await expect(page.getByRole("heading", { name: "Obrigado!" })).toBeVisible();
+
+    await page.context().clearCookies();
+    await entrarComoEquipe(page, "admin@teste.local");
+    await page.getByRole("link", { name: "Avaliações", exact: true }).click();
+
+    const resumo = page.getByRole("region", { name: "Resumo do período" });
+    await expect(resumo.getByRole("heading", { name: "O que pode melhorar (notas 1 a 3)" })).toBeVisible();
+
+    const respostas = page.getByRole("region", { name: /Respostas/ });
+    await expect(respostas.getByText(longo.trim())).toBeHidden();
+    await respostas.getByText("Ver comentário").click();
+    await expect(respostas.getByText(longo.trim())).toBeVisible();
+    await respostas.getByText("Ver 2 assuntos").click();
+    await expect(respostas.getByText("Recepção")).toBeVisible();
+    await esperarSemViolacoesDeAcessibilidade(page);
+    await esperarSemRolagemLateral(page);
+  });
+
   test("baixaPlanilhaSemTelefone", async ({ page }) => {
     await entrarComoPaciente(page, ANTONIA);
     await page.getByRole("link", { name: "Avaliar a consulta" }).click();
