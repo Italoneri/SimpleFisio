@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { classesBotaoPequeno } from "@/components/Botao";
 import { CLASSES_CAMPO } from "@/components/Campo";
 import { FormularioDeAcao } from "@/components/FormularioDeAcao";
@@ -18,6 +19,7 @@ import {
   ROTULO_DO_TEMA,
   formatarMedia,
   lerPeriodoDasAvaliacoes,
+  type ContagemDeTema,
   type Nota,
   type PeriodoDasAvaliacoes,
 } from "@/features/avaliacoes/regras";
@@ -44,6 +46,67 @@ const textoDaMedia = (media: number | null): string => (media === null ? "—" :
 function Comentario({ texto, apagado }: { texto: string | null; apagado: boolean }) {
   if (texto === null) return <span className="text-texto-suave">{apagado ? "Comentário apagado" : "Sem comentário"}</span>;
   return <span className="whitespace-pre-wrap break-words">{`"${texto}"`}</span>;
+}
+
+// Acima disto o comentário alarga a coluna; "Foi uma consulta bacana" continua aparecendo inteiro.
+const LETRAS_DO_COMENTARIO_CURTO = 80;
+
+const ehComentarioLongo = (texto: string): boolean => texto.length > LETRAS_DO_COMENTARIO_CURTO || texto.includes("\n");
+
+/** Fechado mostra só o botão; aberto, o conteúdo numa largura fixa para não esticar a coluna. Sem JavaScript. */
+function Recolhido({ ver, esconder, children }: { ver: string; esconder: string; children: ReactNode }) {
+  return (
+    <details className="group max-w-72">
+      <summary className={classesBotaoPequeno("secundario", "cursor-pointer list-none")}>
+        <span className="group-open:hidden">{ver}</span>
+        <span className="hidden group-open:inline">{esconder}</span>
+      </summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
+
+function ComentarioNaTabela({ texto, apagado }: { texto: string | null; apagado: boolean }) {
+  if (texto === null || !ehComentarioLongo(texto)) return <Comentario texto={texto} apagado={apagado} />;
+  return (
+    <Recolhido ver="Ver comentário" esconder="Esconder comentário">
+      <Comentario texto={texto} apagado={apagado} />
+    </Recolhido>
+  );
+}
+
+function AssuntosNaTabela({ temas }: { temas: readonly FeedbackTopic[] }) {
+  const [primeiro] = temas;
+  if (primeiro === undefined) return "—";
+  if (temas.length === 1) return ROTULO_DO_TEMA[primeiro];
+  return (
+    <Recolhido ver={`Ver ${temas.length} assuntos`} esconder="Esconder assuntos">
+      <ul className="list-disc pl-5">
+        {temas.map((tema) => (
+          <li key={tema}>{ROTULO_DO_TEMA[tema]}</li>
+        ))}
+      </ul>
+    </Recolhido>
+  );
+}
+
+function ListaDeTemas({ titulo, temas }: { titulo: string; temas: readonly ContagemDeTema[] }) {
+  return (
+    <div>
+      <h4 className="font-bold">{titulo}</h4>
+      {temas.length === 0 ? (
+        <p className="text-texto-suave">Nenhum assunto marcado.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {temas.map(({ tema, quantidade }) => (
+            <li key={tema}>
+              {ROTULO_DO_TEMA[tema]}: {quantidade}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function PedidoDeContatoCartao({ pedido }: { pedido: PedidoDeContato }) {
@@ -105,16 +168,11 @@ function Resumo({ resumo }: { resumo: Awaited<ReturnType<typeof resumoDoPeriodo>
         ))}
       </ul>
       {taxaDeResposta}
-      {resumo.temas.length > 0 ? (
-        <div>
+      {resumo.temasEmNotasBoas.length + resumo.temasEmNotasBaixas.length > 0 ? (
+        <div className="flex flex-col gap-3">
           <h3 className="font-bold">Assuntos mais marcados</h3>
-          <ul className="flex flex-col gap-1">
-            {resumo.temas.map(({ tema, quantidade }) => (
-              <li key={tema}>
-                {ROTULO_DO_TEMA[tema]}: {quantidade}
-              </li>
-            ))}
-          </ul>
+          <ListaDeTemas titulo="O que foi bom (notas 4 e 5)" temas={resumo.temasEmNotasBoas} />
+          <ListaDeTemas titulo="O que pode melhorar (notas 1 a 3)" temas={resumo.temasEmNotasBaixas} />
         </div>
       ) : null}
     </div>
@@ -122,7 +180,6 @@ function Resumo({ resumo }: { resumo: Awaited<ReturnType<typeof resumoDoPeriodo>
 }
 
 function LinhaDaResposta({ resposta }: { resposta: RespostaDaRecepcao }) {
-  const temas = textoDosTemas(resposta.temas);
   return (
     <tr>
       <th scope="row" className={`${CELULA} font-bold`}>
@@ -136,10 +193,10 @@ function LinhaDaResposta({ resposta }: { resposta: RespostaDaRecepcao }) {
         {resposta.situacao ? <span className="block text-texto-suave">{ROTULO_DA_SITUACAO[resposta.situacao]}</span> : null}
       </td>
       <td data-rotulo="Assuntos" className={CELULA}>
-        {temas ?? "—"}
+        <AssuntosNaTabela temas={resposta.temas} />
       </td>
       <td data-rotulo="Comentário" className={CELULA}>
-        <Comentario texto={resposta.comentario} apagado={resposta.comentarioApagado} />
+        <ComentarioNaTabela texto={resposta.comentario} apagado={resposta.comentarioApagado} />
       </td>
       <td data-rotulo="Ligação" className={CELULA}>
         {resposta.ligouEm
