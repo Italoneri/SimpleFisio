@@ -23,7 +23,7 @@ async function refazer(session: PatientSession, appointmentId: string, escolhida
   const nota = escolhida === "dispensar" ? null : escolhida;
   const resultado = await refazerNota(session, appointmentId, nota);
   if (!resultado.ok) redirect("/historico");
-  redirect(nota === null ? "/historico?avaliacao=refeita" : `/inicio/avaliar/${appointmentId}/mais`);
+  redirect(nota === null ? `/historico/${appointmentId}` : `/inicio/avaliar/${appointmentId}/mais`);
 }
 
 /** Nota de 1 a 5, ou "Não quero avaliar". Funciona sem JavaScript: é um envio de formulário comum. */
@@ -67,13 +67,13 @@ export async function contarMaisAction(_anterior: EstadoFormulario, formData: Fo
   redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
 }
 
-/** "Sim, excluir" no Histórico. Segundo envio também volta com o aviso: a avaliação já não existe. */
+/** "Sim, excluir" no Histórico. Segundo envio também confirma: a avaliação já não existe. */
 export async function excluirAvaliacaoAction(formData: FormData): Promise<void> {
   const session = await requirePatient();
   const appointmentId = id.safeParse(texto(formData, "id"));
   if (!appointmentId.success) redirect("/historico");
   const resultado = await excluirAvaliacao(session, appointmentId.data);
-  redirect(resultado.ok ? "/historico?avaliacao=excluida" : "/historico");
+  redirect(resultado.ok ? "/historico/excluida" : "/historico");
 }
 
 const ATUALIZE ="Não foi possível fazer isso. Atualize a página.";

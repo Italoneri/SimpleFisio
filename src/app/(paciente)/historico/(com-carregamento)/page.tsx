@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { BotaoLink } from "@/components/Botao";
 import { CascaPaciente } from "@/components/CascaPaciente";
 import { historico } from "@/features/agenda/consultas";
-import { lerTexto } from "@/features/agenda/periodo";
 import { statusNoHistorico } from "@/features/agenda/rotulos";
 import { requirePatient } from "@/features/auth/http";
 import { avaliacoesNoHistorico, type AvaliacaoNoHistorico } from "@/features/avaliacoes/avaliacoes";
@@ -12,11 +11,6 @@ import { formatDataPorExtenso } from "@/lib/datas";
 export const metadata: Metadata = { title: "Histórico" };
 
 type Consulta = Awaited<ReturnType<typeof historico>>[number];
-
-const AVISOS: Record<string, string> = {
-  excluida: "Avaliação excluída.",
-  refeita: "Avaliação enviada.",
-};
 
 function LinhaDaAvaliacao({ consultaId, linha }: { consultaId: string; linha: AvaliacaoNoHistorico | undefined }) {
   if (linha?.avaliacao) {
@@ -52,23 +46,14 @@ function CartaoDaConsulta({ consulta, avaliacao }: { consulta: Consulta; avaliac
 }
 
 /** RF03: lista de consultas passadas. Não é prontuário: só data, horário, situação e a avaliação de quem entrou. */
-export default async function PaginaHistorico({ searchParams }: PageProps<"/historico">) {
+export default async function PaginaHistorico() {
   const session = await requirePatient();
   const consultas = await historico(session.patientId);
-  const [avaliacoes, { avaliacao: aviso }] = await Promise.all([avaliacoesNoHistorico(session, consultas), searchParams]);
-  const textoDoAviso = AVISOS[lerTexto(aviso) ?? ""];
+  const avaliacoes = await avaliacoesNoHistorico(session, consultas);
 
   return (
     <CascaPaciente>
       <h1 className="text-3xl font-bold">Histórico</h1>
-      {textoDoAviso ? (
-        <p
-          role="status"
-          className="rounded-lg border-2 border-primaria-forte bg-primaria-clara px-4 py-3 text-lg font-semibold text-primaria-forte"
-        >
-          {textoDoAviso}
-        </p>
-      ) : null}
       <p className="text-lg">Suas consultas que já passaram, da mais recente para a mais antiga.</p>
 
       {consultas.length === 0 ? (

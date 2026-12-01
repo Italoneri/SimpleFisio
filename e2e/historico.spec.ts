@@ -62,8 +62,9 @@ test.describe("avaliações no histórico", () => {
     await esperarTelaAcessivel(page);
     await page.getByRole("button", { name: "Sim, excluir" }).click();
 
-    await page.waitForURL("**/historico?avaliacao=excluida");
-    await expect(page.getByRole("status").filter({ hasText: "Avaliação excluída." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Avaliação excluída." })).toBeVisible();
+    await esperarTelaAcessivel(page);
+    await page.getByRole("link", { name: "Voltar para o histórico" }).click();
     await expect(page.getByRole("link", { name: "Avaliar esta consulta" })).toBeVisible();
   });
 
@@ -79,6 +80,17 @@ test.describe("avaliações no histórico", () => {
     await page.getByRole("link", { name: "Ver histórico" }).click();
 
     await expect(page.getByText("Sua avaliação: 5 estrelas: Muito boa")).toBeVisible();
+  });
+
+  test("refazerSemNotaMostraADispensa", async ({ page }) => {
+    await entrarComoPaciente(page, ANTONIA);
+    await avaliarComNotaRuim(page);
+    await abrirMinhaAvaliacao(page);
+
+    await page.getByRole("link", { name: "Enviar de novo" }).click();
+    await page.getByRole("button", { name: "Não quero avaliar" }).click();
+    await expect(page.getByRole("heading", { name: "Sua avaliação" })).toBeVisible();
+    await expect(page.getByText("Você preferiu não avaliar.")).toBeVisible();
   });
 
   test("responsavelNaoVeAvaliacaoDoPaciente", async ({ page }) => {
@@ -104,7 +116,7 @@ test.describe("avaliações no histórico", () => {
       const semJs = await contexto.newPage();
       await semJs.goto(`/historico/${cenario.avaliacaoDaAntonia}/excluir`);
       await semJs.getByRole("button", { name: "Sim, excluir" }).click();
-      await expect(semJs.getByRole("status").filter({ hasText: "Avaliação excluída." })).toBeVisible();
+      await expect(semJs.getByRole("heading", { name: "Avaliação excluída." })).toBeVisible();
     } finally {
       await contexto.close();
     }
