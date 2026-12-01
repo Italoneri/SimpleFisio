@@ -7,7 +7,7 @@ import { requirePatient, requireStaff } from "@/features/auth/http";
 import { FeedbackTopic } from "@/generated/prisma/client";
 import { texto, textos, type EstadoFormulario } from "@/lib/formulario";
 import type { PatientSession } from "@/features/auth/sessao";
-import { contarMais, darNota, refazerNota } from "./avaliacoes";
+import { contarMais, darNota, excluirAvaliacao, refazerNota } from "./avaliacoes";
 import { registrarLigacaoDaAvaliacao } from "./recepcao";
 import { LIMITE_DO_COMENTARIO, type Nota } from "./regras";
 
@@ -67,7 +67,16 @@ export async function contarMaisAction(_anterior: EstadoFormulario, formData: Fo
   redirect(`/inicio/avaliar/${appointmentId}/obrigado`);
 }
 
-const ATUALIZE = "Não foi possível fazer isso. Atualize a página.";
+/** "Sim, excluir" no Histórico. Segundo envio também volta com o aviso: a avaliação já não existe. */
+export async function excluirAvaliacaoAction(formData: FormData): Promise<void> {
+  const session = await requirePatient();
+  const appointmentId = id.safeParse(texto(formData, "id"));
+  if (!appointmentId.success) redirect("/historico");
+  const resultado = await excluirAvaliacao(session, appointmentId.data);
+  redirect(resultado.ok ? "/historico?avaliacao=excluida" : "/historico");
+}
+
+const ATUALIZE ="Não foi possível fazer isso. Atualize a página.";
 
 /** "Já liguei": o pedido sai de "Pediram contato". */
 export async function jaLigueiAvaliacaoAction(_anterior: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {

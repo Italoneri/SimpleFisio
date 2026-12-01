@@ -6,10 +6,13 @@ import { primeiroNome } from "@/lib/datas";
 
 const idDaConsulta = z.string().min(1).max(40);
 
-/** O `id` da rota, ou de volta ao Início quando não parece um id. */
-export async function idDaRota(params: Promise<{ id: string }>): Promise<string> {
+/** O `id` da rota, ou de volta para `voltarPara` quando não parece um id. */
+export async function idDaRota(
+  params: Promise<{ id: string }>,
+  voltarPara: "/inicio" | "/historico" = "/inicio",
+): Promise<string> {
   const lido = idDaConsulta.safeParse((await params).id);
-  if (!lido.success) redirect("/inicio");
+  if (!lido.success) redirect(voltarPara);
   return lido.data;
 }
 
