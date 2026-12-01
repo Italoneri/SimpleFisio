@@ -73,7 +73,7 @@ describe("avisos da suspensão", () => {
       expect(resumo).toMatchObject({ enviados: 1, ignorados: 0 });
       expect(await avisoDe(mariaId)).toMatchObject({ status: "ENVIADO", appointmentId: null });
       expect(canal.enviados[0]).toContain(
-        "Olá, Maria. A Clínica Teste não terá atendimento na quarta-feira, 2 de dezembro, das 8h às 12h. " +
+        "Sem atendimento na quarta-feira, 2 de dezembro, das 8h às 12h. " +
           "Suas consultas foram canceladas.",
       );
     });
@@ -89,7 +89,7 @@ describe("avisos da suspensão", () => {
 
       expect(canal.enviados).toHaveLength(1);
       expect(canal.enviados[0]).toContain(
-        "A Clínica Teste não terá atendimento em 2 de dezembro e 4 de dezembro, das 8h às 12h. " +
+        "Sem atendimento em 2 de dezembro e 4 de dezembro, das 8h às 12h. " +
           "Suas consultas foram canceladas.",
       );
     });
@@ -102,7 +102,7 @@ describe("avisos da suspensão", () => {
 
       await processarPendentes(AGORA, canal);
 
-      expect(canal.enviados[0]).toContain("não terá atendimento na sexta-feira, 4 de dezembro, das 8h às 12h.");
+      expect(canal.enviados[0]).toContain("Sem atendimento na sexta-feira, 4 de dezembro, das 8h às 12h.");
     });
 
     it.each<[string, WebPushChannel, ReminderStatus]>([

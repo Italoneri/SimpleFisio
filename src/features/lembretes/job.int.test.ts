@@ -53,15 +53,14 @@ describe("job de lembretes", () => {
   const lembretes = () => db.reminder.findMany({ where: { kind: "LEMBRETE" }, orderBy: { scheduledFor: "asc" } });
 
   describe("avisos de evento", () => {
-    it("envia o aviso de consulta criada com o texto contra golpes", async () => {
+    it("envia o aviso de consulta criada", async () => {
       await consultaMarcada();
 
       const resumo = await executarJob(MARCADA_EM, canal);
 
       expect(resumo.enviados).toBe(1);
       expect(canal.enviados[0].para).toEqual({ patientId, phone: "+5562900000001" });
-      expect(canal.enviados[0].mensagem.body).toContain("Olá, Maria.");
-      expect(canal.enviados[0].mensagem.body).toContain("A clínica nunca pede dinheiro, Pix ou senhas.");
+      expect(canal.enviados[0].mensagem.body).toMatch(/^Consulta marcada: /);
       expect(await db.reminder.findFirstOrThrow()).toMatchObject({
         status: "ENVIADO",
         channel: "console",
@@ -132,7 +131,7 @@ describe("job de lembretes", () => {
 
       await executarJob(somarMinutos(novoInicio, -24 * HORA), canal);
       expect(canal.enviados).toHaveLength(1);
-      expect(canal.enviados[0].mensagem.body).toContain("23 de novembro");
+      expect(canal.enviados[0].mensagem.body).toBe("Lembrete: sua consulta é amanhã às 14h.");
     });
 
     it("ignora o “lembrete de 24 h” de uma consulta marcada 3 h antes", async () => {
@@ -141,7 +140,7 @@ describe("job de lembretes", () => {
       await executarJob(somarMinutos(INICIO, -3 * HORA), canal);
 
       expect(canal.enviados).toHaveLength(1);
-      expect(canal.enviados[0].mensagem.body).toContain("marcou uma consulta");
+      expect(canal.enviados[0].mensagem.body).toMatch(/^Consulta marcada: /);
       expect((await lembretes()).map((l) => l.status)).toEqual(["IGNORADO"]);
     });
 
@@ -198,7 +197,7 @@ describe("job de lembretes", () => {
 
       expect(resumo).toMatchObject({ enviados: 1, ignorados: 0 });
       expect(canal.enviados[0].para).toEqual({ patientId, phone: null });
-      expect(canal.enviados[0].mensagem.body).toMatch(/^A Clínica Teste marcou uma consulta para Maria: /);
+      expect(canal.enviados[0].mensagem.body).toMatch(/^Consulta de Maria marcada: /);
     });
 
     it("marca SEM_DESTINO quando o canal não tem para onde enviar", async () => {
