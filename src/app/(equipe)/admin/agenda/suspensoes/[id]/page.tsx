@@ -29,15 +29,19 @@ const COM_LIGACAO: readonly SituacaoDoAviso[] = ["precisa_ligar", "enviado"];
 
 function Telefones({ aviso }: { aviso: AvisoDoPaciente }) {
   if (aviso.telefones.length === 0) return <>Sem telefone</>;
+  // Mesmo formato para o paciente e para cada responsável: quem é, o número embaixo e o "Ligar"
+  // sempre na mesma coluna, tenha a linha um telefone ou vários.
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col divide-y divide-borda">
       {aviso.telefones.map((telefone) => {
         const quem = telefone.nome ?? "o paciente";
         return (
-          <li key={telefone.phone} className="flex flex-wrap items-center gap-2">
-            <span>
-              {telefone.nome ? `${telefone.nome}: ` : ""}
-              {formatPhoneDisplay(telefone.phone)}
+          <li key={telefone.phone} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+            <span className="flex min-w-0 flex-col">
+              <span className="text-sm text-texto-suave">
+                {telefone.nome ? `Responsável: ${telefone.nome}` : "Próprio paciente"}
+              </span>
+              <span className="whitespace-nowrap">{formatPhoneDisplay(telefone.phone)}</span>
             </span>
             <a
               href={`tel:${telefone.phone}`}
