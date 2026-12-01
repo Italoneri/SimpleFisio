@@ -97,12 +97,9 @@ O `next.config.ts` já libera `*.trycloudflare.com` para o modo de desenvolvimen
 
 ## Publicar
 
-### Vercel + Postgres gerenciado
+### Vercel + Supabase (sem custo)
 
-1. Crie o banco (Neon ou Supabase) e copie a URL de conexão.
-2. Crie o projeto na Vercel a partir do repositório e preencha as variáveis de ambiente da tabela acima.
-3. Aplique as migrations uma vez, do seu computador: `DATABASE_URL="<url do banco>" pnpm db:deploy`. Para criar o primeiro admin, rode também `pnpm db:seed` com `SEED_ADMIN_*` definidos e `SEED_DEMO="false"`: assim ele cria só as configurações e o admin, sem pacientes nem consultas fictícios.
-4. Configure o agendador (abaixo).
+Passo a passo completo, com as contas no nome da clínica, em [docs/colocar-no-ar.md](docs/colocar-no-ar.md).
 
 ### VM própria (Oracle Cloud)
 
@@ -126,6 +123,7 @@ Os lembretes são criados e enviados quando alguém chama `POST /api/cron/lembre
 
 | Onde | Como |
 | --- | --- |
+| cron-job.org (gratuito) | Principal no deploy da Vercel: POST a cada 10 minutos com o cabeçalho `Authorization`. Veja [docs/colocar-no-ar.md](docs/colocar-no-ar.md). |
 | GitHub Actions (gratuito) | `.github/workflows/lembretes.yml` já está pronto. Cadastre os segredos `APP_URL` e `CRON_SECRET` em Settings → Secrets and variables → Actions. |
 | Docker ou servidor próprio | `pnpm cron` (`scripts/cron.ts`), com `APP_URL` e `CRON_SECRET`. |
 | Vercel Cron | Só no plano pago: o gratuito roda uma vez por dia, o que perde o lembrete de 2 horas antes. Por isso o projeto não traz `vercel.json`. |
